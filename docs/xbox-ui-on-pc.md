@@ -4795,3 +4795,18 @@ nothing changes.
   off, the items stay on their slots, and such a set is refused again.
 - **[run, Steam 17685, 2026-12-26]** A mana potion put on set 2. After a save and a reload, and on GOG: not
   tried.
+## 58. The plain gear to the pet (an extra, off by default, 2026-12-26)
+
+Not the 360's: there X moves one item at a time. `send_junk=1` in `x360_ui.ini`; without it nothing
+changes.
+- **[read, 360]** The right stick's click does nothing in the 360's bag: the inventory's handler
+  (`sub_8236FEF0`, its table at 0x8236FFE4) sends the codes 15 and 16, the two sticks' clicks, straight
+  to its end (0x823702C8). The option takes no button of the 360's.
+- **[port]** (`junk_to_pet` in `proxy/x360_menu.c`) R3 on the bag's page, no shop open, moves each plain
+  weapon, armour and trinket to the pet, one by one, as X does (the item given back when the pet
+  refuses it; the same guard against a save in the middle). It stops at the first refused. Plain:
+  identified, a common name's colour, no effect, enchantment nor socket, not a quest's, and not a
+  retired hero's (its heirloom count, `+0x22c`, 0). Worn items stay. With the pet's bag full the pet may
+  put a trinket on, as with X.
+- **[run, Steam 17685, 2026-12-26]** Four plain items moved with one press. The pet's bag full, sockets,
+  heirlooms, a save and reload after it, and GOG: not tried.

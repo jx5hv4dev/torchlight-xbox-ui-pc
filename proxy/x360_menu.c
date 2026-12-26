@@ -2746,6 +2746,7 @@ static void act(void) {
 typedef void *(__fastcall *get_position_fn)(void *self, void *edx, float *out, int flag);
 typedef void (__fastcall *add_item_fn)(void *level, void *edx, void *item, const float *pos, int flag);
 typedef void *(__fastcall *get_pet_fn)(void *hero, void *edx, int index);
+static int can_retire(unsigned char *item);
 static void shop_sound(int id);
 static void hero_voice(int id);
 
@@ -2783,6 +2784,54 @@ static void swap_to_pet(void) {
     if (give_back(inv, list_slot[selected[filter]], item)) x360_log("x360 inv: X: the pet's bag is full\r\n");
     else move_lost(item);
     move_done();
+}
+
+/* ---- the plain gear to the pet: an extra, not the 360's (send_junk=1, off by default) ----
+ * R3 in the inventory moves every plain weapon, armour and trinket of the hero's bag to the pet's,
+ * each as X does (swap_to_pet), until the pet's bag is full. Plain: identified, no colour of its
+ * own (name_colour's tests), not UNIQUE, MAGIC nor RANDOMMAGIC, no effect, enchantment nor socket, and no
+ * retired hero's (its heirloom count, +0x22c). A doubt keeps it: a test that fails leaves the item in
+ * the bag. What is worn is never moved. With the pet's bag full, the pet may put a trinket on, as
+ * with X. Doc section 58. */
+int x360_send_junk;
+static int plain_gear(unsigned char *item) {
+    typedef unsigned char (__fastcall *flag_fn)(void *self, void *edx);
+    int plain = 0;
+    __try {
+        plain = can_retire(item) && item[GOG_IDENTIFIED] && !isa(item, 54) && !isa(item, 55) && !isa(item, 135) &&
+                !isa(item, 0xa0) && !isa(item, 103) && !((flag_fn)GOG_ITEM_FLAG_COLOUR)(item, 0) &&
+                !((flag_fn)(*(void ***)item)[0x154 / 4])(item, 0) && *(int *)(item + GOG_ENCHANTS) == 0 &&
+                *(int *)(item + 0x39c) == 0 && *(int *)(item + GOG_SOCKETED + 4) == 0 &&
+                *(int *)(item + 0x22c) == 0 && effects_count(item) == 0;
+    } __except (1) { plain = 0; }
+    return plain;
+}
+
+static void junk_to_pet(void) {
+    static struct { unsigned char *item; int slot; } found[256];
+    unsigned char *pet = the_pet(), *inv = hero ? *(unsigned char **)(hero + GOG_INVENTORY) : 0;
+    unsigned char *pet_inv = pet ? *(unsigned char **)(pet + GOG_INVENTORY) : 0;
+    void **refs = inv ? *(void ***)(inv + INV_REFS) : 0;
+    unsigned i, n = inv ? *(unsigned *)(inv + INV_REFS + 4) : 0, count = 0, moved = 0;
+    if (!pet_inv) { shop_sound(24); x360_log("x360 inv: R3: no pet\r\n"); return; }
+    /* Listed first: each move changes the bag's own list. */
+    for (i = 0; refs && i < n && count < 256; i++) {
+        unsigned char *ref = (unsigned char *)refs[i], *item = ref ? *(unsigned char **)(ref + REF_ITEM) : 0;
+        if (!item || *(int *)(ref + REF_SLOT) < EQUIPPED_SLOTS || !plain_gear(item)) continue;
+        found[count].item = item;
+        found[count++].slot = *(int *)(ref + REF_SLOT);
+    }
+    for (i = 0; i < count; i++) {
+        move_out(inv, found[i].item, found[i].slot);
+        if (((pickup_fn)GOG_PICKUP_EQUIPMENT)(pet_inv, 0, found[i].item, 1)) { move_done(); moved++; continue; }
+        if (!give_back(inv, found[i].slot, found[i].item)) { move_lost(found[i].item); move_done(); return; }
+        move_done();
+        x360_log("x360 inv: R3: the pet's bag is full\r\n");
+        break;
+    }
+    shop_sound(moved ? 67 : 24);
+    x360_log("x360 inv: R3: plain gear "); x360_log_num((long)count);
+    x360_log(", to the pet "); x360_log_num((long)moved); x360_log("\r\n");
 }
 
 /* ---- the merchant (CMerchantMenuXenon) ----
@@ -6379,6 +6428,7 @@ static void inventory_pad(unsigned pressed, unsigned buttons, int lx, int ly) {
         }
     }
     if (pressed & 0x000c) { compare_on = !compare_on; refresh_all(); } /* d-pad left or right: item compare */
+    if ((pressed & 0x0080) && x360_send_junk && !shop) { junk_to_pet(); refresh_all(); }   /* R3 */
     /* A does nothing in the merchant's column (sub_8236AA48, ISA 41); Y nothing at a merchant
      * (sub_8236A810, the merchant's menu: mode 4); X buys or sells there (sub_8236AD18). */
     /* At the transmuter (mode 5) A shows nothing and is not done here; Y transmutes. */
