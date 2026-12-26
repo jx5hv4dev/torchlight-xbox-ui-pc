@@ -1702,8 +1702,9 @@ OK"):
 - **The pet's commands** (Start; `CMessagePetCommandsXenon` in `messagehousing_xenon`): the stance
   (GOG `+0x65c`: 0 passive, 1 aggressive, 2 defensive) turned right 0 -> 1 -> 2 -> 0 and left
   back by the stick or d-pad (`sub_8237B080`), then GOG `0x4949d0` (PC's own stance buttons,
-  `0x54ddfb`); Y: PC's departure test (the level's `+0x15c` `+0x89`, else "Your pet cannot depart
-  from here!") and `CCharacter::sendToTown` *(OT)* (GOG `0x49a390`). The HUD shows only the
+  `0x54ddfb`); Y: the 360's departure test (`sub_8237BC18`: the pet's state `+0x278`, GOG `+0x284`,
+  not 0x29 or 0x2a, on its way or in town; the level's data, `+0x15c`, no town, `+0x8a`, and its leave,
+  `+0x89`; before 2026-12-26 only the last, so Y started a trip over; not run) and `CCharacter::sendToTown` *(OT)* (GOG `0x49a390`). The HUD shows only the
   current stance's button (the others are `pethud_base`'s grey ones).
 
 **The target's bar size** (`sub_821A83C8`, `0x821A95E4`): `TargetHealthBar` at (1, 1) in `i_780`,

@@ -5324,6 +5324,16 @@ static void petcmd_show(int on) {
     x360_log(on ? "x360 menu: pet commands shown\r\n" : "x360 menu: pet commands hidden\r\n");
 }
 
+/* Whether the pet can be sent to town, the 360's test (sub_8237BC18): the pet not already on its way
+ * or there (its AI state, the 360's +0x278, 0x29 or 0x2a: sent again, its trip starts over), and a
+ * level (+0x15c its data) that is no town (+0x8a) and lets it go (+0x89). */
+static int pet_can_depart(unsigned char *pet) {
+    unsigned char *level_ = ui ? *(unsigned char **)(ui + GOG_UI_LEVEL) : 0;
+    unsigned char *data = level_ ? *(unsigned char **)(level_ + 0x15c) : 0;
+    int state = pet ? *(int *)(pet + 0x284) : 0x29;
+    return data && state != 0x29 && state != 0x2a && !data[0x8a] && data[0x89];
+}
+
 static void petcmd_pad(unsigned pressed, int lx) {
     static int held;
     unsigned char *pet = the_pet();
@@ -5341,8 +5351,7 @@ static void petcmd_pad(unsigned pressed, int lx) {
     }
     if (pressed & 0x8000) {                                             /* Y */
         unsigned char *level_ = ui ? *(unsigned char **)(ui + GOG_UI_LEVEL) : 0;
-        unsigned char *data = level_ ? *(unsigned char **)(level_ + 0x15c) : 0;
-        if (!data || !data[0x89]) { x360_log("x360 menu: the pet cannot depart from here\r\n"); return; }
+        if (!pet_can_depart(pet)) { x360_log("x360 menu: the pet cannot depart from here\r\n"); return; }
         {
             unsigned char *owner = *(unsigned char **)(ui + 0x1c);
             void *emitter = owner ? *(void **)(owner + 0x230) : 0;
