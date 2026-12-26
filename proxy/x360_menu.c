@@ -2569,18 +2569,22 @@ static int unit_named(unsigned char *item, const char *text_key) {
  * That virtual (GOG 0x4907e0, CPlayer's and CCharacter's) says no aloud in one case: the voice
  * 0x33 on the unit's emitter (+0x230, 0x490971-0x490993), which the bar's question on every
  * selection in the misc tab played (issue #113; the 360's selection reaches no use path, the
- * recomp agent): the emitter is left empty during the question, the answer the same. */
+ * recomp agent): the emitter is left empty during the question, the answer the same. A town portal
+ * scroll it allows is counted there as a portal used (the hero's statistic 13, which the journal
+ * shows): put back, as asking uses none. */
+#define GOG_PORTALS_USED (0x740 + 13 * 4)   /* in the hero's statistics (GOG_STATISTICS) */
 static int usable_now(unsigned char *item, unsigned char *user) {
     typedef unsigned char (__fastcall *can_fn)(void *unit, void *edx, void *target, void *skill, void *entry);
     unsigned char *skills;
     void *emitter;
     unsigned i, n;
-    int ok = 1;
+    int ok = 1, portals = 0;
     if (!item || !user || !((item_bool_fn)GOG_IS_USEABLE)(item, 0)) return 0;
     if (unit_named(item, "item.identify")) return 0;
     if (*(int *)(item + 0x1e4) <= 1 && *(int *)(item + 0x1f0) <= 0 && *(int *)(item + 0x1f0) != -9999) return 0;
     emitter = *(void **)(user + GOG_UNIT_EMITTER);
     *(void **)(user + GOG_UNIT_EMITTER) = 0;
+    if (user == hero) portals = *(int *)(user + GOG_PORTALS_USED);
     __try {
         skills = *(unsigned char **)(item + 0x17c);
         n = skills ? *(unsigned *)(skills + 0x2c) : 0;
@@ -2591,6 +2595,7 @@ static int usable_now(unsigned char *item, unsigned char *user) {
         }
     } __except (1) { ok = 1; }
     *(void **)(user + GOG_UNIT_EMITTER) = emitter;
+    if (user == hero) *(int *)(user + GOG_PORTALS_USED) = portals;
     return ok;
 }
 
