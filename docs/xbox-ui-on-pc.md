@@ -4794,3 +4794,7 @@ nothing changes.
   up and how many are left.
 - **[run, Steam 17685, 2026-12-26]** Used once with the pad: the portal opened. In town and on GOG: not
   tried.
+- **The pet to town** (`hold_pet=1`, another extra, off by default): left held the same way sends the pet, as
+  the pet's commands' Y (`sub_8237B080`): the 360's test (`sub_8237BC18`), then `sendToTown` (GOG
+  `0x49a390`). The slot shows the pet's paw. A pet already away, a town, or a level that keeps it: the
+  error sound. **[run, Steam 17685, 2026-12-26]** The pet left; the refusals and GOG: not tried.

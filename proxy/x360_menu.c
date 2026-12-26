@@ -5333,6 +5333,12 @@ static int pet_can_depart(unsigned char *pet) {
     int state = pet ? *(int *)(pet + 0x284) : 0x29;
     return data && state != 0x29 && state != 0x2a && !data[0x8a] && data[0x89];
 }
+static void pet_depart(unsigned char *pet) {
+    unsigned char *owner = *(unsigned char **)(ui + 0x1c);
+    void *emitter = owner ? *(void **)(owner + 0x230) : 0;
+    if (emitter) ((play_sound_fn)GOG_PLAY_SOUND)(emitter, 0, 0x2b, 0.0f, *(float *)0x00a8ec04);
+    ((send_to_town_fn)GOG_SEND_TO_TOWN)(pet, 0, *(unsigned char **)(ui + GOG_UI_LEVEL));
+}
 
 static void petcmd_pad(unsigned pressed, int lx) {
     static int held;
@@ -5350,14 +5356,8 @@ static void petcmd_pad(unsigned pressed, int lx) {
         petcmd_draw();
     }
     if (pressed & 0x8000) {                                             /* Y */
-        unsigned char *level_ = ui ? *(unsigned char **)(ui + GOG_UI_LEVEL) : 0;
         if (!pet_can_depart(pet)) { x360_log("x360 menu: the pet cannot depart from here\r\n"); return; }
-        {
-            unsigned char *owner = *(unsigned char **)(ui + 0x1c);
-            void *emitter = owner ? *(void **)(owner + 0x230) : 0;
-            if (emitter) ((play_sound_fn)GOG_PLAY_SOUND)(emitter, 0, 0x2b, 0.0f, *(float *)0x00a8ec04);
-        }
-        ((send_to_town_fn)GOG_SEND_TO_TOWN)(pet, 0, level_);
+        pet_depart(pet);
         x360_log("x360 menu: the pet goes to town\r\n");
         petcmd_show(0);
     }
@@ -6396,11 +6396,12 @@ static void mirror_text(const char *name) { mirror_text_of(HUD_PREFIX, name); }
 /* ---- the d-pad held: an extra, not the 360's (off by default) ----
  * In play the 360's d-pad swaps the skill sets with up and down (sections 49 and 58). hold_portal=1: right, held for
  * HOLD_MS, uses a town portal scroll of the hero's bag as the bag's A does (usable_now, then PC's
- * useItem). Let go before, nothing is used. While held, the HUD shows the scroll filling up from
+ * useItem). hold_pet=1: left sends the pet to town, as the pet's commands' Y. Let go before, nothing is used. While held, the HUD shows the scroll filling up from
  * its foot in the 360's own slot (spells_window), with how many are left. */
 #define HOLD_MS 500
 #define HOLD_PORTAL 1
-int x360_hold_portal;
+#define HOLD_PET 2
+int x360_hold_portal, x360_hold_pet;
 static struct { int action, count; unsigned since, seen; char image[128]; } hold;
 
 static unsigned char *portal_scroll(int *count) {
@@ -6433,6 +6434,13 @@ static void *hold_window(const char *name, const char *type, void *parent) {
 static void hold_icon(void *w, float up) {
     float iw, ih, side = 36.0f * k;
     if (!w) return;
+    if (hold.action == HOLD_PET) {
+        /* The pet's paw: the middle of the pet HUD's badge, at (31, 49) of its 157 x 82, the rest
+         * of the image cut by the place's edges. */
+        prop(w, "Image", "set:X360_widgets1 image:pethud_base");
+        set_size(w, -13.0f * k, -31.0f * k - up, 157.0f * k, 82.0f * k);
+        return;
+    }
     prop(w, "Image", hold.image);
     if (!image_size(hold.image, &iw, &ih) || ih <= 0) { iw = ih = 1; }
     set_size(w, (side - side * iw / ih) * 0.5f, -up, side * iw / ih, side);
@@ -6470,7 +6478,19 @@ static void hold_draw(unsigned now) {
 }
 
 static void hold_begin(int action, unsigned now) {
-    unsigned char *item = portal_scroll(&hold.count);
+    unsigned char *item;
+    if (action == HOLD_PET) {
+        if (!pet_can_depart(the_pet())) {
+            ui_sound(0x18);   /* ERROR */
+            x360_log("x360 hold: no pet to send, or not from here\r\n");
+            return;
+        }
+        hold.count = 0;
+        hold.action = action;
+        hold.since = now;
+        return;
+    }
+    item = portal_scroll(&hold.count);
     if (!item || !usable_now(item, hero)) {
         ui_sound(0x18);   /* ERROR */
         x360_log(item ? "x360 hold: the portal cannot be opened here\r\n" : "x360 hold: no town portal scroll\r\n");
@@ -6481,8 +6501,16 @@ static void hold_begin(int action, unsigned now) {
     hold.since = now;
 }
 
-static void hold_do(void) {
-    unsigned char *item = portal_scroll(&hold.count);   /* found again: the bag may have changed */
+static void hold_do(int action) {
+    unsigned char *item;
+    if (action == HOLD_PET) {
+        unsigned char *pet = the_pet();
+        if (!pet_can_depart(pet)) { ui_sound(0x18); return; }
+        pet_depart(pet);
+        x360_log("x360 hold: the pet goes to town\r\n");
+        return;
+    }
+    item = portal_scroll(&hold.count);   /* found again: the bag may have changed */
     if (!item || !ui || !level || !usable_now(item, hero)) { ui_sound(0x18); return; }
     ((use_item_fn)GOG_USE_ITEM)(ui, 0, level, item);
     x360_log("x360 hold: the town portal used\r\n");
@@ -6491,13 +6519,14 @@ static void hold_do(void) {
 /* pad.c, each frame the world has the pad. A hold begins with a press made in play. */
 void x360_hold_pad(unsigned pressed, unsigned buttons) {
     unsigned now = GetTickCount();
-    if (!x360_hold_portal || !find_world()) return;
+    if (!(x360_hold_portal || x360_hold_pet) || !find_world()) return;
     __try {
         if (hold.action && now - hold.seen > 250) hold.action = 0;   /* a menu had the pad meanwhile */
         hold.seen = now;
-        if (hold.action && !(buttons & 0x0008)) hold.action = 0;
+        if (hold.action && !(buttons & (hold.action == HOLD_PET ? 0x0004 : 0x0008))) hold.action = 0;
         else if (!hold.action && x360_hold_portal && (pressed & 0x0008)) hold_begin(HOLD_PORTAL, now);
-        if (hold.action && now - hold.since >= HOLD_MS) { hold.action = 0; hold_do(); }
+        else if (!hold.action && x360_hold_pet && (pressed & 0x0004)) hold_begin(HOLD_PET, now);
+        if (hold.action && now - hold.since >= HOLD_MS) { int action = hold.action; hold.action = 0; hold_do(action); }
         hold_draw(now);
     } __except (1) {
         static int told;
