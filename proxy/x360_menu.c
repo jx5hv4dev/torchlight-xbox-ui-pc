@@ -10562,9 +10562,7 @@ static void pc_menus_nav_tick(void) {
     x360_pc_die_up = die || wp;
     x360_pc_settings_up = settings;
     if (settings) __try { swap_checkbox_tick(settings_prefix); } __except (1) { x360_log("x360 prompts: exception in the settings' checkbox\r\n"); }
-#ifdef X360_TARGET_STEAM
     if (settings) __try { rumble_checkbox_tick(settings_prefix); } __except (1) { x360_log("x360 settings: exception in rumble's checkbox\r\n"); }
-#endif
     if (settings) __try { gamma_sliders_tick(settings_prefix); } __except (1) { x360_log("x360 gamma: exception in the settings' sliders\r\n"); }
     __try { gamma_frame(settings, settings_prefix); } __except (1) { x360_log("x360 gamma: exception applying the ramp\r\n"); }
     cursor_hook_install();
