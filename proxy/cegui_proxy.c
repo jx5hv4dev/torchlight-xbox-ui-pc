@@ -22,11 +22,13 @@
  *                                               it reads and the texts it sets
  *   pad=1                                       the pad moves the hero (proxy/pad.c, a prototype)
  *   pad_file=Z:\path\pad.txt                    its input from a file instead of XInput (tests)
+ *   map_items=1                                 an extra, not the 360's: L3 in the bag puts the item on B, Y, LT or RT
  *   pad_edges=message                           the virtual button's edges as window messages
  *   pad_mode=direct                             option b: the proxy calls setDestination (GOG only)
  *   hold_portal=1                               an extra, not the 360's: the d-pad's right held uses a town portal scroll
  *   hold_pet=1                                  an extra, not the 360's: the d-pad's left held sends the pet to town
  *   pad_face=0                                  the old movement, setDestination only (to compare)
+ *   send_junk=1                                 an extra, not the 360's: R3 in the bag moves the plain gear to the pet's
  *   pad_walk_factor=0                           no stick factor on the hero's speed (to compare; pad.c)
  *   pad_walk_yaw=0                              the walk's direction from the screen probe, not the camera's yaw (to compare)
  *   pad_dead_zone=0                             the sticks without the 360's dead zone, the old 0.24 threshold (to compare)
@@ -625,11 +627,13 @@ static void read_config(void) {
         if (starts(line, "mode=scheme")) mode_scheme = 1;
         if (starts(line, "trace=1")) trace = 1;
         if (starts(line, "pad=1")) pad = 1;
+        if (starts(line, "map_items=1")) { extern int x360_map_items; x360_map_items = 1; }
         if (starts(line, "pad_edges=message")) pad_edges_msg = 1;
         if (starts(line, "pad_mode=direct")) pad_direct = 1;
         if (starts(line, "hold_portal=1")) { extern int x360_hold_portal; x360_hold_portal = 1; }
         if (starts(line, "hold_pet=1")) { extern int x360_hold_pet; x360_hold_pet = 1; }
         if (starts(line, "pad_face=0")) pad_old_face = 1;
+        if (starts(line, "send_junk=1")) { extern int x360_send_junk; x360_send_junk = 1; }
         if (starts(line, "pad_log=1")) pad_log = 1;
         if (starts(line, "pad_walk_factor=0")) { extern int x360_walk_factor_on; x360_walk_factor_on = 0; }
         if (starts(line, "pad_walk_yaw=0")) { extern int x360_walk_yaw; x360_walk_yaw = 0; }

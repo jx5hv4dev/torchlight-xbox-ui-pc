@@ -4519,7 +4519,8 @@ d-pad only moved the cursor and the port had one set.
   (`sub_82219A98`): 30 `ASSIGNSKILL`, 35 `ERROR`, the same `UI.DAT` entries as PC's. PC's CGameUI
   fills its own slots (`+0x13f8`, GOG `0x55f84c`-`0x55f927`): `ASSIGNSKILL` 0x1e, `ERROR` 0x18.
   pad.c sends the d-pad only in play, past the proxy's overlays, the pause and the inventory, which
-  stands for `sub_821ECA78`'s test. On the page and over the mapping, the swap with the set empty too; the page's
+  stands for `sub_821ECA78`'s test. (With the extra `map_items=1`, section 58, a set with only items is
+  not empty while the bag has one.) On the page and over the mapping, the swap with the set empty too; the page's
   cursor moves with the left stick only.
 - The HUD mirrors PC's `SkillSlot7`-`10` into the 360's set-2 slots; the HUD, the page and the
   mapping show the active set.
@@ -4824,3 +4825,43 @@ nothing changes.
   the pet's commands' Y (`sub_8237B080`): the 360's test (`sub_8237BC18`), then `sendToTown` (GOG
   `0x49a390`). The slot shows the pet's paw. A pet already away, a town, or a level that keeps it: the
   error sound. **[run, Steam 17685, 2026-12-26]** The pet left; the refusals and GOG: not tried.
+## 58. An item on a set's button (an extra, off by default, 2026-12-26)
+
+Not the 360's: its mapping (`sub_82382720`) takes skills only. `map_items=1` in `x360_ui.ini`; without it
+nothing changes.
+- **[read, 360]** The left stick's click does nothing in the 360's bag: the inventory's handler
+  (`sub_8236FEF0`, its table at 0x8236FFE4) sends its code, 15, straight to its end (0x823702C8). In play a
+  set is empty when it has no skill (`sub_8233ED28`), whatever items it holds.
+- **[read, PC]** An item dropped on the hotbar (Steam `0x55a7d6`-`0x55a82f`: a type 1, no spell) puts its GUID,
+  `+0x168`, in the hero's `+0x8b0 + 8 * slot` and clears the slot's skill, `+0x860 + 8 * slot` (Steam
+  `0x40c800`). Not checked in GOG's: section 16 found no field moved between the two.
+- **[port]** (`itemmap_pad` in `proxy/x360_menu.c`) L3 on a usable item of the hero's bag opens the Skills
+  page's mapping; B, Y, LT or RT writes the slot as PC's drop does, the d-pad shows the other set, L3 or X
+  closes it. No item moves. PC's slot names one stack; once it is used up or gone, another of the same name in
+  the bag takes its place (`itemmap_refill`), unless the game was loaded with none left. With the option on, a set with only items can be swapped to in play. Turned
+  off, the items stay on their slots, and such a set is refused again.
+- **[run, Steam 17685, 2026-12-26]** A mana potion put on set 2. After a save and a reload, and on GOG: not
+  tried.
+## 58. The plain gear to the pet (an extra, off by default, 2026-12-26)
+
+Not the 360's: there X moves one item at a time. `send_junk=1` in `x360_ui.ini`; without it nothing
+changes.
+- **[read, 360]** The right stick's click does nothing in the 360's bag: the inventory's handler
+  (`sub_8236FEF0`, its table at 0x8236FFE4) sends the codes 15 and 16, the two sticks' clicks, straight
+  to its end (0x823702C8). The option takes no button of the 360's.
+- **[port]** (`junk_to_pet` in `proxy/x360_menu.c`) R3 on the bag's page, no shop open, moves each plain
+  weapon, armour and trinket to the pet, one by one, as X does (the item given back when the pet
+  refuses it; the same guard against a save in the middle). It stops at the first refused. Plain:
+  identified, a common name's colour, no effect, enchantment nor socket, not a quest's, and not a
+  retired hero's (its heirloom count, `+0x22c`, 0). Worn items stay. With the pet's bag full the pet may
+  put a trinket on, as with X.
+- **[run, Steam 17685, 2026-12-26]** Four plain items moved with one press. The pet's bag full, sockets,
+  heirlooms, a save and reload after it, and GOG: not tried.
+
+## 59. The bag's two stick clicks shown (with the extras, 2026-12-26)
+
+Each where its action is, named as the pad names it (LS, RS; L3, R3 on PlayStation's), as the 360's stick images
+are too dark at that size. With `map_items=1`: in the selected item's bar, after the 360's buttons and spaced
+as they are (`place_buttons`), when the item can go on a button. With `send_junk=1`: at the foot of the pet's
+bag, where the hero's has its gold (`junk_hint`), while the pet is there. Without the options nothing is made.
+A first version in the frame's bottom row covered the 360's texts (the first run). This one: not run.
