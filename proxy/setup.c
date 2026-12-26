@@ -192,11 +192,7 @@ void x360_swap_setting_write(int on) {
 }
 int x360_rumble_setting(void) {
     settings_load();
-#ifdef X360_TARGET_STEAM
     return rumble_setting >= 0 ? rumble_setting : x360_rumble_ini;
-#else
-    return 0;   /* the camera shakes' fields were read in Steam's executable only (doc section 58) */
-#endif
 }
 void x360_rumble_setting_write(int on) {
     settings_load();
