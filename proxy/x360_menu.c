@@ -3487,6 +3487,8 @@ static void *skills_root, *quest_root;
 static void *skillmap_root;   /* the Skills page's mapping overlay, and whether it is open */
 static int sk_map;
 static void *stats_root, *journal_root;
+static int itemmap_open;
+static void itemmap_show(int on);
 static void hide_info(void);
 static void update_info(void);
 
@@ -3665,6 +3667,7 @@ void x360_inventory_toggle(void) {
     if (journal_root) set_visible(journal_root, 0, inventory_open && page == 1);
     if (skills_root) set_visible(skills_root, 0, inventory_open && page == 2);
     if (sk_map && !(inventory_open && page == 2)) { sk_map = 0; show(skillmap_root, 0); }
+    if (itemmap_open && !inventory_open) itemmap_show(0);
     if (!inventory_open) mapped_icons_forget();   /* PC's hotbar is redrawn once the menu closes */
     if (quest_root) set_visible(quest_root, 0, inventory_open && page == 3);
     if (panels[1].root) set_visible(panels[1].root, 0, inventory_open);
@@ -4454,7 +4457,7 @@ static void skills_columns(void) {
  * The keys pad.c posts are a press and a release at once: none stays held across a swap.
  * sub_8233ED28 reads the skills' GUIDs only (a slot's item is PC's +0x8b0, the 360's +2192): a set
  * with items and no skill is refused, as there, unless its player+984 test (not identified) says
- * otherwise. Where the 360 resets +5220 (a new hero, a load) was not read: the set is kept.
+ * otherwise (or, with the extra map_items=1, unless it holds an item). Where the 360 resets +5220 (a new hero, a load) was not read: the set is kept.
  * The 360's sound ids are the client's slots, filled by name at its init (sub_82219A98, the
  * recomp agent's reading): 30 "ASSIGNSKILL", 35 "ERROR". PC's CGameUI fills its own (+0x13f8,
  * GOG 0x55f84c-0x55f927): ASSIGNSKILL in 0x1e, ERROR in 0x18 (the shops' refusal).
@@ -4487,11 +4490,69 @@ static void mapped_or_hud(int j, char *image, unsigned size) {
     image[i] = 0;
 }
 
+#define GOG_UI_HOTBAR_CHANGED 0x13d0       /* CGameUI's byte: its hotbar slots are redrawn */
+int x360_map_items;   /* x360_ui.ini map_items=1: items on the sets' buttons (below, itemmap) */
+#define GOG_HERO_ITEM_SLOTS_MAP 0x8b0   /* CPlayer: its hotbar's items, a u64 GUID each, -1 empty */
+/* The hero's bag's item of this GUID, or 0: a slot keeps the GUID of one used up or sold. */
+static unsigned char *bag_has_guid(unsigned char *h, const unsigned *g) {
+    unsigned char *inv = *(unsigned char **)(h + GOG_INVENTORY);
+    void **refs = inv ? *(void ***)(inv + INV_REFS) : 0;
+    unsigned i, n = inv ? *(unsigned *)(inv + INV_REFS + 4) : 0;
+    if ((g[0] & g[1]) == 0xffffffffu) return 0;
+    for (i = 0; refs && i < n; i++) {
+        unsigned char *item = refs[i] ? *(unsigned char **)((unsigned char *)refs[i] + REF_ITEM) : 0;
+        if (item && *(unsigned *)(item + 0x168) == g[0] && *(unsigned *)(item + 0x16c) == g[1]) return item;
+    }
+    return 0;
+}
+
+/* map_items=1: an item's button stays with its kind. PC's slot names one stack; when that one is used
+ * up or gone and the bag has another of the same name, the slot is given it, so a scroll bought
+ * after the last one is on its button again. The kind is known from the time the bag had the
+ * slot's item: a game loaded with none left has to have it put on the button again. */
+static void itemmap_refill(void) {
+    static struct { unsigned guid[2]; char name[80]; } kind[10];
+    unsigned char *inv = hero ? *(unsigned char **)(hero + GOG_INVENTORY) : 0;
+    void **refs = inv ? *(void ***)(inv + INV_REFS) : 0;
+    unsigned i, n = inv ? *(unsigned *)(inv + INV_REFS + 4) : 0;
+    int slot;
+    if (!x360_map_items || !refs) return;
+    for (slot = 2; slot < 10; slot++) {
+        unsigned *g = (unsigned *)(hero + GOG_HERO_ITEM_SLOTS_MAP + 8 * slot);
+        unsigned char *item;
+        char name[80];
+        if ((g[0] & g[1]) == 0xffffffffu) continue;
+        if ((item = bag_has_guid(hero, g)) != 0) {
+            if (kind[slot].guid[0] == g[0] && kind[slot].guid[1] == g[1]) continue;
+            kind[slot].guid[0] = g[0]; kind[slot].guid[1] = g[1];
+            unit_name(item, kind[slot].name, sizeof kind[slot].name);
+            continue;
+        }
+        if (kind[slot].guid[0] != g[0] || kind[slot].guid[1] != g[1] || !kind[slot].name[0]) continue;
+        for (i = 0; i < n; i++) {
+            unsigned c = 0;
+            item = refs[i] ? *(unsigned char **)((unsigned char *)refs[i] + REF_ITEM) : 0;
+            if (!item || !isa(item, 1) || !unit_name(item, name, sizeof name)) continue;
+            while (name[c] && name[c] == kind[slot].name[c]) c++;
+            if (name[c] != kind[slot].name[c]) continue;
+            if ((*(unsigned *)(item + 0x168) & *(unsigned *)(item + 0x16c)) == 0xffffffffu) continue;
+            g[0] = kind[slot].guid[0] = *(unsigned *)(item + 0x168);
+            g[1] = kind[slot].guid[1] = *(unsigned *)(item + 0x16c);
+            if (ui) *(ui + GOG_UI_HOTBAR_CHANGED) = 1;
+            x360_log("x360 hud: another \""); x360_log(name);
+            x360_log("\" on the hotbar's slot "); x360_log_num(slot + 1); x360_log("\r\n");
+            break;
+        }
+    }
+}
 static int skill_set_has_skill(unsigned char *h, int set) {
     int j;
     for (j = 0; j < 4; j++) {
         unsigned *g = (unsigned *)(h + GOG_HERO_SKILL_SLOTS + 8 * set_slots[set][j]);
         if ((g[0] & g[1]) != 0xffffffffu) return 1;
+        if (x360_map_items) {   /* a set of items only is not empty then */
+            if (bag_has_guid(h, (unsigned *)(h + GOG_HERO_ITEM_SLOTS_MAP + 8 * set_slots[set][j]))) return 1;
+        }
     }
     return 0;
 }
@@ -4804,7 +4865,6 @@ static void skills_move(int dx, int dy) {
 #define SKILLMAP_PREFIX "x360skm_"
 #define GOG_SET_SKILL_HOTKEY 0x0040c8f0   /* thiscall (the player), slot, GUID low, high; ret 0xc */
 #define GOG_SKILL_RANK_NOW 0x005d7d40     /* the skill's effective rank, into its +0xa8 */
-#define GOG_UI_HOTBAR_CHANGED 0x13d0       /* CGameUI's byte: its hotbar slots are redrawn */
 static unsigned skillmap_refill_at;
 typedef void (__fastcall *set_hotkey_fn)(void *unit, void *edx, int slot, unsigned lo, unsigned hi);
 static int skill_mappable(unsigned char *sk) {
@@ -4813,30 +4873,38 @@ static int skill_mappable(unsigned char *sk) {
     return *(unsigned *)(sk + 0xa8) > 0;
 }
 
+static const char *skillmap_prefix = SKILLMAP_PREFIX;   /* the overlay filled: the Skills page's or the bag's */
 static void skillmap_fill(void) {
     static const char *const slot[8] = {"SkillSlot4", "SkillSlot5", "SkillSlot6", "SkillSlot7",
                                         "SkillSlot3", "SkillSlot8", "SkillSlot9", "SkillSlot10"};
     int j;
-    show(win_of(SKILLMAP_PREFIX, "MapSkillSet1"), x360_skill_set == 0);
-    show(win_of(SKILLMAP_PREFIX, "MapSkillSet2"), x360_skill_set == 1);
+    show(win_of(skillmap_prefix, "MapSkillSet1"), x360_skill_set == 0);
+    show(win_of(skillmap_prefix, "MapSkillSet2"), x360_skill_set == 1);
     for (j = 0; j < 8; j++) {
         char name[32], image[128];
         void *src, *dst, *icon;
         copy(name, sizeof name, "icon_", slot[j]);
         src = win_of(HUD_PREFIX_SK, name);
         copy(name, sizeof name, "Map", slot[j]);
-        dst = win_of(SKILLMAP_PREFIX, name);
+        dst = win_of(skillmap_prefix, name);
         if (!dst) continue;
         copy(name, sizeof name, "icon_Map", slot[j]);
-        icon = win_of(SKILLMAP_PREFIX, name);
-        if (!icon && (icon = create_window(SKILLMAP_PREFIX, name, "ceguiWidget/StaticImage")) != 0) {
+        icon = win_of(skillmap_prefix, name);
+        if (!icon && (icon = create_window(skillmap_prefix, name, "ceguiWidget/StaticImage")) != 0) {
             add_child(dst, 0, icon);
             prop(icon, "UnifiedAreaRect", "{{0,0},{0,0},{1,0},{1,0}}");
         }
         image[0] = 0;
         if (src) read_prop(src, "Image", image, sizeof image);
         mapped_or_hud(j, image, sizeof image);
-        if (icon) { prop(icon, "Image", image); show(icon, image[0] != 0); }
+        if (icon) {
+            float w, h, side = 36.0f * k;
+            prop(icon, "Image", image);
+            /* An item's icon keeps its proportions, as the HUD's (mirror_icon); a skill's fills the slot. */
+            if (image[0] && image_size(image, &w, &h) && h > 0 && w != h) set_size(icon, (side - side * w / h) * 0.5f, 0, side * w / h, side);
+            else prop(icon, "UnifiedAreaRect", "{{0,0},{0,0},{1,0},{1,0}}");
+            show(icon, image[0] != 0);
+        }
     }
 }
 
@@ -4894,6 +4962,107 @@ static int skillmap_pad(unsigned pressed, unsigned buttons) {
         if (pressed & bits[i]) skills_fill();        /* the 360's press: the help box redrawn */
         if ((released & bits[i]) && skillmap_assign((int)i)) { skillmap_show(0); break; }
     }
+    return 1;
+}
+
+/* ---- an item on a set's button: an extra, not the 360's (map_items=1, off by default) ----
+ * L3 on a usable item of the hero's bag opens the Skills page's mapping overlay (skillsmap_xenon,
+ * a copy of its own in the frame); B, Y, LT or RT let go puts the item in that button's slot of the
+ * set shown, the d-pad's up and down show the other set, and L3 or X closes it. The slot is written
+ * as PC's setter leaves it: the item's GUID (+0x168) in the hotbar's items, the slot's skill
+ * cleared. No item moves: a slot only names it. Doc section 58. */
+#define ITEMMAP_PREFIX "x360im_"
+static void *itemmap_root;
+static int itemmap_open;
+/* Whether the hero's bag still has the item: the list drawn may be older than a use just made. */
+static int in_hero_bag(unsigned char *item) {
+    unsigned char *inv = hero ? *(unsigned char **)(hero + GOG_INVENTORY) : 0;
+    void **refs = inv ? *(void ***)(inv + INV_REFS) : 0;
+    unsigned i, n = inv ? *(unsigned *)(inv + INV_REFS + 4) : 0;
+    for (i = 0; refs && i < n; i++)
+        if (refs[i] && *(unsigned char **)((unsigned char *)refs[i] + REF_ITEM) == item) return 1;
+    return 0;
+}
+static unsigned char *itemmap_item(void) {
+    unsigned char *item = list_count ? (unsigned char *)list[selected[filter]] : 0;
+    if (!item || panels[active_panel].is_pet || panels[active_panel].is_shop || !in_hero_bag(item)) return 0;
+    if (!isa(item, 1)) return 0;   /* PC's own drop on its hotbar asks it (Steam 0x55a7d6) */
+    if (!item[GOG_IDENTIFIED] || !((item_bool_fn)GOG_IS_USEABLE)(item, 0)) return 0;
+    if (isa(item, 129) || isa(item, 120) || unit_named(item, "item.identify")) return 0;   /* a spell, a gem, an identify scroll: used from the bag */
+    return item;
+}
+static void itemmap_fill(void) {
+    skillmap_prefix = ITEMMAP_PREFIX;
+    skillmap_fill();
+    skillmap_prefix = SKILLMAP_PREFIX;
+    /* Moved once and back, as the Skills page: CEGUI kept a set's areas from before it was shown,
+     * and drew its icons and title cut in half. */
+    move_by(itemmap_root, 1, 0);
+    move_by(itemmap_root, -1, 0);
+}
+static void itemmap_show(int on) {
+    if (on && !itemmap_root) {
+        void *container = win_of(MASTER, "ContainerFrame");
+        itemmap_root = container ? load("media/ui/x360/skillsmap_xenon.layout", ITEMMAP_PREFIX) : 0;
+        if (!itemmap_root) return;
+        scale_tree(itemmap_root, k, 0);
+        add_child(container, 0, itemmap_root);
+        plain_markup(itemmap_root, 0);
+        text(win_of(ITEMMAP_PREFIX, "i_2083"), "Map Item");
+        text(win_of(ITEMMAP_PREFIX, "i_2086"), "Press Button to Assign Item");
+    }
+    if (!itemmap_root) return;
+    itemmap_open = on;
+    show(itemmap_root, on);
+    if (on) { hide_info(); itemmap_fill(); move_to_front(itemmap_root, 0); }
+    else if (inventory_open) update_info();
+}
+static int itemmap_assign(int button) {
+    static const char *const hud_slot[8] = {"icon_SkillSlot4", "icon_SkillSlot5", "icon_SkillSlot6", "icon_SkillSlot7",
+                                            "icon_SkillSlot3", "icon_SkillSlot8", "icon_SkillSlot9", "icon_SkillSlot10"};
+    unsigned char *item = itemmap_item();
+    int slot = set_slots[x360_skill_set][button], j = set_fill_index[x360_skill_set][button];
+    void *src = win_of(HUD_PREFIX_SK, hud_slot[j]);
+    unsigned *guid, *held, *skill;
+    char name[80];
+    if (!item) return 0;
+    guid = (unsigned *)(item + 0x168);
+    if ((guid[0] & guid[1]) == 0xffffffffu) return 0;
+    held = (unsigned *)(hero + GOG_HERO_ITEM_SLOTS_MAP + 8 * slot);
+    skill = (unsigned *)(hero + GOG_HERO_SKILL_SLOTS + 8 * slot);
+    mapped_icon[j].was[0] = 0;
+    if (src) read_prop(src, "Image", mapped_icon[j].was, sizeof mapped_icon[j].was);
+    item_icon(item, mapped_icon[j].image, sizeof mapped_icon[j].image);
+    held[0] = guid[0]; held[1] = guid[1];
+    skill[0] = skill[1] = 0xffffffffu;
+    if (ui) *(ui + GOG_UI_HOTBAR_CHANGED) = 1;
+    ui_sound(0x1e);   /* ASSIGNSKILL */
+    x360_log("x360 inv: \""); x360_log(unit_name(item, name, sizeof name) ? name : "?");
+    x360_log("\" on the hotbar's slot "); x360_log_num(slot + 1); x360_log("\r\n");
+    return 1;
+}
+/* 1 while the overlay has the pad. */
+static int itemmap_pad(unsigned pressed, unsigned buttons) {
+    static const unsigned bits[4] = {0x2000, 0x8000, 0x10000, 0x20000};   /* B, Y, LT, RT */
+    static unsigned armed;   /* pressed under the overlay: only those assign when let go */
+    unsigned i;
+    if (!x360_map_items) return 0;
+    if (!itemmap_open) {
+        armed = 0;
+        if (!(pressed & 0x0040) || page || shop) return 0;   /* L3 */
+        if (!itemmap_item()) { ui_sound(0x18); return 1; }
+        itemmap_show(1);
+        return 1;
+    }
+    if (pressed & (0x4000 | 0x0040)) { itemmap_show(0); return 1; }
+    if (pressed & 0x0030) { itemmap_show(0); return 0; }      /* Start, Back: as without it */
+    if (pressed & 0x0003) { skill_set_swap(pressed & 0x0001 ? 0 : 1, 1); itemmap_fill(); }
+    armed |= pressed;
+    for (i = 0; i < 4; i++)
+        if ((armed & bits[i]) && !(buttons & bits[i])) {
+            armed &= ~bits[i];
+            if (itemmap_assign((int)i)) { itemmap_show(0); break; }
+        }
     return 1;
 }
 
@@ -6132,6 +6301,7 @@ static void inventory_pad(unsigned pressed, unsigned buttons, int lx, int ly) {
     if (sr_open) { sr_pad(pressed, lx); return; }
     if (sock_open) { sock_pad(pressed, ly); return; }
     if (skillmap_pad(pressed, buttons)) return;               /* the Skills page's mapping open */
+    if (itemmap_pad(pressed, buttons)) return;                /* the bag's */
     if (pressed & 0x2000) {                                            /* B */
         if (shop) shop_close();
         else x360_inventory_toggle();
@@ -7008,6 +7178,10 @@ static void hud_tick(void) {
     mirror_icon("SkillSlot3", "SkillSlot8");
     mirror_icon("SkillSlot9", "SkillSlot9");
     mirror_icon("SkillSlot10", "SkillSlot10");
+    __try { itemmap_refill(); } __except (1) {
+        static int told;
+        if (!told) { told = 1; x360_log("x360 hud: the items' buttons not refilled\r\n"); }
+    }
     show(win_of(HUD_PREFIX, "SkillSet1"), x360_skill_set == 0);
     show(win_of(HUD_PREFIX, "SkillSet2"), x360_skill_set == 1);
     {

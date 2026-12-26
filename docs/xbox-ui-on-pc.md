@@ -4518,7 +4518,8 @@ d-pad only moved the cursor and the port had one set.
   (`sub_82219A98`): 30 `ASSIGNSKILL`, 35 `ERROR`, the same `UI.DAT` entries as PC's. PC's CGameUI
   fills its own slots (`+0x13f8`, GOG `0x55f84c`-`0x55f927`): `ASSIGNSKILL` 0x1e, `ERROR` 0x18.
   pad.c sends the d-pad only in play, past the proxy's overlays, the pause and the inventory, which
-  stands for `sub_821ECA78`'s test. On the page and over the mapping, the swap with the set empty too; the page's
+  stands for `sub_821ECA78`'s test. (With the extra `map_items=1`, section 58, a set with only items is
+  not empty while the bag has one.) On the page and over the mapping, the swap with the set empty too; the page's
   cursor moves with the left stick only.
 - The HUD mirrors PC's `SkillSlot7`-`10` into the 360's set-2 slots; the HUD, the page and the
   mapping show the active set.
@@ -4776,3 +4777,21 @@ when the converted folder is in the game's folder, and the proxy takes a relativ
 DLL's folder (`out_resolve`, in `read_config`). An absolute `out=` (an older ini, `C:\`, `Z:\`,
 `\\server`, `/`) is kept as it is. The log's `mode scheme, out "..."` line shows the resolved path.
 Tests: `OutResolveTest` (the function compiled on the host) and the installer's ini test.
+
+## 58. An item on a set's button (an extra, off by default, 2026-12-26)
+
+Not the 360's: its mapping (`sub_82382720`) takes skills only. `map_items=1` in `x360_ui.ini`; without it
+nothing changes.
+- **[read, 360]** The left stick's click does nothing in the 360's bag: the inventory's handler
+  (`sub_8236FEF0`, its table at 0x8236FFE4) sends its code, 15, straight to its end (0x823702C8). In play a
+  set is empty when it has no skill (`sub_8233ED28`), whatever items it holds.
+- **[read, PC]** An item dropped on the hotbar (Steam `0x55a7d6`-`0x55a82f`: a type 1, no spell) puts its GUID,
+  `+0x168`, in the hero's `+0x8b0 + 8 * slot` and clears the slot's skill, `+0x860 + 8 * slot` (Steam
+  `0x40c800`). Not checked in GOG's: section 16 found no field moved between the two.
+- **[port]** (`itemmap_pad` in `proxy/x360_menu.c`) L3 on a usable item of the hero's bag opens the Skills
+  page's mapping; B, Y, LT or RT writes the slot as PC's drop does, the d-pad shows the other set, L3 or X
+  closes it. No item moves. PC's slot names one stack; once it is used up or gone, another of the same name in
+  the bag takes its place (`itemmap_refill`), unless the game was loaded with none left. With the option on, a set with only items can be swapped to in play. Turned
+  off, the items stay on their slots, and such a set is refused again.
+- **[run, Steam 17685, 2026-12-26]** A mana potion put on set 2. After a save and a reload, and on GOG: not
+  tried.

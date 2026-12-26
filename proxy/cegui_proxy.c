@@ -22,6 +22,7 @@
  *                                               it reads and the texts it sets
  *   pad=1                                       the pad moves the hero (proxy/pad.c, a prototype)
  *   pad_file=Z:\path\pad.txt                    its input from a file instead of XInput (tests)
+ *   map_items=1                                 an extra, not the 360's: L3 in the bag puts the item on B, Y, LT or RT
  *   pad_edges=message                           the virtual button's edges as window messages
  *   pad_mode=direct                             option b: the proxy calls setDestination (GOG only)
  *   pad_face=0                                  the old movement, setDestination only (to compare)
@@ -623,6 +624,7 @@ static void read_config(void) {
         if (starts(line, "mode=scheme")) mode_scheme = 1;
         if (starts(line, "trace=1")) trace = 1;
         if (starts(line, "pad=1")) pad = 1;
+        if (starts(line, "map_items=1")) { extern int x360_map_items; x360_map_items = 1; }
         if (starts(line, "pad_edges=message")) pad_edges_msg = 1;
         if (starts(line, "pad_mode=direct")) pad_direct = 1;
         if (starts(line, "pad_face=0")) pad_old_face = 1;
