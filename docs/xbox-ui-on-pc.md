@@ -4575,8 +4575,8 @@ question (the branch tests it and skips the voice), the answer unchanged. **[run
   statistic 13 (0x4d90f0, which only adds one: no
   achievement hangs on it), so each
   selection of such an item would count once. The statistic is the journal's count of portals used
-  (its label's table, Steam `0x584dfc`, entry 13). `usable_now` puts it back after the question. Not
-  run; the flag is taken for the level's leave for portals; the 360's own question (`sub_822B9DA8`)
+  (its label's table, Steam `0x584dfc`, entry 13). `usable_now` puts it back after the question. **[run, GOG
+  17870, 2026-12-26]** 1 for each selection before, none after. The flag is taken for the level's leave for portals; the 360's own question (`sub_822B9DA8`)
   not compared.
 
 ## 52. The hero's spell-replacing menu (issue #114, 2026-11-05)
