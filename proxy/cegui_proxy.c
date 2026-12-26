@@ -25,6 +25,7 @@
  *   pad_edges=message                           the virtual button's edges as window messages
  *   pad_mode=direct                             option b: the proxy calls setDestination (GOG only)
  *   pad_face=0                                  the old movement, setDestination only (to compare)
+ *   send_junk=1                                 an extra, not the 360's: R3 in the bag moves the plain gear to the pet's
  *   pad_walk_factor=0                           no stick factor on the hero's speed (to compare; pad.c)
  *   pad_walk_yaw=0                              the walk's direction from the screen probe, not the camera's yaw (to compare)
  *   pad_dead_zone=0                             the sticks without the 360's dead zone, the old 0.24 threshold (to compare)
@@ -626,6 +627,7 @@ static void read_config(void) {
         if (starts(line, "pad_edges=message")) pad_edges_msg = 1;
         if (starts(line, "pad_mode=direct")) pad_direct = 1;
         if (starts(line, "pad_face=0")) pad_old_face = 1;
+        if (starts(line, "send_junk=1")) { extern int x360_send_junk; x360_send_junk = 1; }
         if (starts(line, "pad_log=1")) pad_log = 1;
         if (starts(line, "pad_walk_factor=0")) { extern int x360_walk_factor_on; x360_walk_factor_on = 0; }
         if (starts(line, "pad_walk_yaw=0")) { extern int x360_walk_yaw; x360_walk_yaw = 0; }
