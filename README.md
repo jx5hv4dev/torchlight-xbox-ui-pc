@@ -158,7 +158,7 @@ The button prompts follow the connected pad: Xbox, PlayStation 3, 4 or 5, or Nin
 - X's attack as the 360's: its target, its aim with the stick, barrels broken in front of the hero.
 - The 360's brightness and contrast sliders, in PC's settings screen.
 - Rumble, an extra the 360 did not have, off by default: a checkbox in PC's settings screen (played
-  with an Xbox pad on Steam's version).
+  with an Xbox pad on Steam's and GOG's versions).
 - PC's classes with three columns of skills (the Alchemist, for one) show all three in the skill tree.
 - The 360's two skill sets: the d-pad's up and down switch B, Y, LT and RT between PC's hotbar keys
   3-6 and 7-0.
