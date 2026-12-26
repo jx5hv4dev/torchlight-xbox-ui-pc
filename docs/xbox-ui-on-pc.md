@@ -4776,3 +4776,13 @@ when the converted folder is in the game's folder, and the proxy takes a relativ
 DLL's folder (`out_resolve`, in `read_config`). An absolute `out=` (an older ini, `C:\`, `Z:\`,
 `\\server`, `/`) is kept as it is. The log's `mode scheme, out "..."` line shows the resolved path.
 Tests: `OutResolveTest` (the function compiled on the host) and the installer's ini test.
+
+## 58. A portal used, counted once (2026-12-26)
+
+The journal's Portals Used rose by 3 for each portal opened. **[read, PC]** The hero's statistic 13 is counted by the
+question whether a portal's effect can be applied (GOG `0x4907e0`, the call at `0x490955`), and a use asks it three
+times: before the use (`0x4b87c0`), in it (`0x4b7470`) and as the effect is applied (`0x4abf60`). **[port]**
+(`portal_count` in `proxy/x360_menu.c`) The count is let through only when the last one asks, so once for each
+portal opened, by the pad or the mouse; asking alone counts none. Steam's build has the same code. The bug is the
+game's own; counts already in a save stay. **[run, GOG 17870, 2026-12-26, before]** 3 for each portal, 1 for each
+selection of a scroll in the bag. With the change: not run. The 360's own count: not read.

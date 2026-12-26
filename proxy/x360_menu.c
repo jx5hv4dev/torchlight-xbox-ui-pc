@@ -10183,6 +10183,48 @@ static void __fastcall cursor_hook(void *self) {
     if (nav_cursor_off) { SetCursor(0); return; }
     ((orig_fn)(void *)cursor_tramp)(self);
 }
+
+/* ---- A portal used, counted once ----
+ * PC counts a portal used (the hero's statistic 13, the journal's) in the question whether its effect
+ * can be applied (0x4907e0, its call at 0x490955), not where the portal opens. A use asks three
+ * times: whether the item can be used (0x4b87c0), again in the use (0x4b7470), and in the function that
+ * applies the effect (0x4abf60, its question returning to 0x4abf91). Only the last one's is let
+ * through: it is asked once for each portal opened, by any way of using it. */
+#define GOG_PORTAL_COUNT_CALL 0x00490955
+#define GOG_COUNT_STATISTIC 0x00486450   /* thiscall (unit), statistic, amount; ret 8 */
+#define GOG_APPLY_ASKED 0x004abf91       /* where the question returns in the function applying an effect */
+/* From the count's return address to the question's: its frame, which differs between the builds. */
+#ifdef X360_TARGET_STEAM
+#define PORTAL_ASKER 0x40
+#else
+#define PORTAL_ASKER 0x44
+#endif
+void *_AddressOfReturnAddress(void);
+static void __fastcall portal_count(void *unit, void *edx, int statistic, int amount) {
+    typedef void (__fastcall *count_fn)(void *unit, void *edx, int statistic, int amount);
+    (void)edx;
+    if (*(unsigned *)((unsigned char *)_AddressOfReturnAddress() + PORTAL_ASKER) != GOG_APPLY_ASKED) return;
+    ((count_fn)GOG_COUNT_STATISTIC)(unit, 0, statistic, amount);
+}
+static void portal_count_install(void) {
+    static int done;
+    unsigned char *at = (unsigned char *)GOG_PORTAL_COUNT_CALL, *asked = (unsigned char *)GOG_APPLY_ASKED;
+    unsigned long old;
+    if (done) return;
+    done = 1;
+    /* push 1; push 13; the call; and after the question: call edx; test al, al */
+    if (at[-4] != 0x6a || at[-3] != 1 || at[-2] != 0x6a || at[-1] != 13 || at[0] != 0xe8 ||
+        *(int *)(at + 1) != (int)GOG_COUNT_STATISTIC - (int)(at + 5) ||
+        asked[-2] != 0xff || asked[-1] != 0xd2 || asked[0] != 0x84 || asked[1] != 0xc0) {
+        x360_log("x360 menu: the count of portals not as read: left to PC\r\n");
+        return;
+    }
+    if (!VirtualProtect(at, 5, 0x40, &old)) return;
+    *(int *)(at + 1) = (int)(void *)portal_count - (int)(at + 5);
+    VirtualProtect(at, 5, old, &old);
+    x360_log("x360 menu: a portal used is counted once\r\n");
+}
+
 static void cursor_hook_install(void) {
     static const unsigned char want[7] = {0x56, 0x8b, 0xf1, 0x83, 0x7e, 0x60, 0x00};
     static int done;
@@ -10521,6 +10563,7 @@ static void pc_menus_nav_tick(void) {
     if (settings) __try { gamma_sliders_tick(settings_prefix); } __except (1) { x360_log("x360 gamma: exception in the settings' sliders\r\n"); }
     __try { gamma_frame(settings, settings_prefix); } __except (1) { x360_log("x360 gamma: exception applying the ramp\r\n"); }
     cursor_hook_install();
+    portal_count_install();
     if (nav_cursor_off != !(settings || create)) {
         nav_cursor_off = !(settings || create);
         x360_log(nav_cursor_off ? "x360 menu: Windows' cursor off\r\n" : "x360 menu: Windows' cursor on\r\n");
