@@ -610,11 +610,12 @@ class InstallCppTest(unittest.TestCase):
     # The pad's way through each flow (the own browser lists "..", default.bin, pak.zip).
     WIZARD_INSTALL_360 = ["screen games", "press a", "screen package", "press a", "screen browser", "press down",
                           "press down", "press a", "screen package", "press start", "screen bag", "press down",
-                          "press a", "press start", "screen summary", "press start", "screen result 300"]
-    WIZARD_TO_PC_BAG = ["screen games", "press a", "screen action", "press down", "press down", "press a",
+                          "press a", "press start", "screen extras", "press start",
+                          "screen summary", "press start", "screen result 300"]
+    WIZARD_TO_PC_BAG = ["screen games", "press a", "screen action", "press down", "press down", "press down", "press a",
                         "screen uninstall", "press a", "screen summary", "press start", "screen result 120"]
-    WIZARD_UNINSTALL_AFTER_360 = ["screen games", "press a", "screen action", "press down", "press down", "press a",
-                                  "screen uninstall", "press a", "press down", "press a", "screen summary",
+    WIZARD_UNINSTALL_AFTER_360 = ["screen games", "press a", "screen action", "press down", "press down", "press down", "press a",
+                        "screen uninstall", "press a", "press down", "press a", "screen summary",
                                   "press start", "screen result 120"]
 
     def test_the_wizard_end_to_end(self):
@@ -656,10 +657,12 @@ class InstallCppTest(unittest.TestCase):
     WIZARD_SHOTS = ["screen games", "shot 01-games", "press a", "screen package", "shot 02-package", "press a",
                     "screen browser", "shot 03-browser", "press down", "press down", "press a", "screen package",
                     "shot 04-package-chosen", "press start", "screen bag", "shot 05-bag-pc", "press down", "press a",
-                    "wait 3", "shot 06-bag-360", "press start", "screen summary", "shot 07-summary", "press start",
+                    "wait 3", "shot 06-bag-360", "press start", "screen extras", "shot 07a-extras", "press a",
+                    "press down", "press down", "press a", "wait 3", "shot 07b-extras-ticked", "press start",
+                    "screen summary", "shot 07-summary", "press start",
                     "shot-if working 08-working", "screen result 300", "shot 09-result", "press start", "screen games",
-                    "shot 10-games-installed", "press a", "screen action", "shot 11-action", "press down",
-                    "press down", "press a", "screen uninstall", "shot 12-uninstall-360-bag", "press b",
+                    "shot 10-games-installed", "press a", "screen action", "shot 11-action", "press down", "press down", "press down", "press a",
+                        "screen uninstall", "shot 12-uninstall-360-bag", "press b",
                     "screen action", "press b", "screen games", "quit"]
 
     @unittest.skipUnless(os.name == "nt", "Windows' second run for the administrator's permission")
@@ -780,6 +783,50 @@ class InstallCppTest(unittest.TestCase):
             self.assertEqual(r.returncode, 0, who + r.stdout + r.stderr)
             with open(os.path.join(game, "x360_ui.ini"), "rb") as f:
                 self.assertIn(b"bag=pc\r\nbag_360_used=1\r\n", f.read(), who)
+        self.same_install()
+
+    def test_extras(self):
+        """The extras: --extras on an install, a reinstall without it (left as they are), set-extras on
+        an installed game (the bag, the player's other lines and the converted files kept), none, and
+        a wrong name or no mod refused; the same in both installers. Then the wizard's ticks."""
+        cmd = lambda who: [sys.executable, os.path.join(TOOLS, "install.py")] if who == "py" else [BINARY]
+        def ini(who):
+            with open(os.path.join(self.games[who][0], "x360_ui.ini"), "rb") as f:
+                return f.read()
+        def set_extras(who, extras):
+            return subprocess.run(cmd(who) + ["set-extras", "--game", self.games[who][0], "--extras", extras, "--yes",
+                                              "--console"], capture_output=True, text=True, env=self.env)
+        for who in ("py", "cpp"):
+            self.assertNotEqual(set_extras(who, "hold_pet").returncode, 0, who)         # no mod here
+            self.assertFalse(os.path.exists(os.path.join(self.games[who][0], "x360_ui.ini")), who)
+            r = self.install(who, "--bag", "360", "--extras", "map_items,hold_portal")
+            self.assertEqual(r.returncode, 0, who + r.stdout + r.stderr)
+            self.assertTrue(ini(who).endswith(b"bag_360_used=1\r\nhold_portal=1\r\nmap_items=1\r\n"), who)
+            with open(os.path.join(self.games[who][0], "x360_ui.ini"), "ab") as f:
+                f.write(b"rumble=1\r\n")
+            self.assertEqual(self.install(who, "--bag", "360").returncode, 0)
+            self.assertIn(b"hold_portal=1\r\nmap_items=1\r\nrumble=1\r\n", ini(who), who)
+        self.same_install()
+        for who in ("py", "cpp"):
+            before = {k: v for k, v in _tree(self.games[who][0]).items() if k != "x360_ui.ini"}
+            r = set_extras(who, "hold_pet,send_junk")
+            self.assertEqual(r.returncode, 0, who + r.stdout + r.stderr)
+            self.assertTrue(ini(who).endswith(b"bag=360\r\nbag_360_used=1\r\nhold_pet=1\r\nsend_junk=1\r\nrumble=1\r\n"), who)
+            self.assertEqual({k: v for k, v in _tree(self.games[who][0]).items() if k != "x360_ui.ini"}, before, who)
+            changed = ini(who)
+            for wrong in ("save_root", "hold_pet,", ""):
+                self.assertNotEqual(set_extras(who, wrong).returncode, 0, who + wrong)
+            self.assertEqual(ini(who), changed, who)
+        self.same_install()
+        # The wizard on it: hold_pet and send_junk already ticked; the first one ticked, the second taken off.
+        r = self.wizard(["screen games", "press a", "screen action", "press down", "press down", "press a",
+                         "screen extras", "press a", "press down", "press a", "press start", "screen summary",
+                         "press start", "screen result 120", "quit"])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertTrue(ini("cpp").endswith(b"bag_360_used=1\r\nhold_portal=1\r\nsend_junk=1\r\nrumble=1\r\n"), ini("cpp"))
+        for who in ("py", "cpp"):
+            self.assertEqual(set_extras(who, "none").returncode, 0, who)
+            self.assertTrue(ini(who).endswith(b"bag_360_used=1\r\nrumble=1\r\n"), who)
         self.same_install()
 
     def test_the_360_bag_remembered_until_uninstall(self):

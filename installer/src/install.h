@@ -23,7 +23,10 @@ struct GameFound {
   bool has_mod = false;
   std::string bag;            // the bag installed ("pc" or "360"), when has_mod
   bool bag_360_used = false;  // the 360's bag was installed at some point
+  std::vector<std::string> extras;   // the extras on in its ini (extra_names')
 };
+// The extras a player can tick: their keys in x360_ui.ini, set to 1 when on.
+const std::vector<std::string>& extra_names();
 // The installs found, Steam's first and then the others in the order found (install.py's).
 std::vector<GameFound> games_found();
 // A folder, or a file in it (its Torchlight.exe), the player chose.

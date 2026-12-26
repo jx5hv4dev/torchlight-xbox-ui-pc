@@ -4776,3 +4776,13 @@ when the converted folder is in the game's folder, and the proxy takes a relativ
 DLL's folder (`out_resolve`, in `read_config`). An absolute `out=` (an older ini, `C:\`, `Z:\`,
 `\\server`, `/`) is kept as it is. The log's `mode scheme, out "..."` line shows the resolved path.
 Tests: `OutResolveTest` (the function compiled on the host) and the installer's ini test.
+
+## 60. The extras in the installers (2026-12-26)
+
+Four of the extras are ticks in the wizard, on a page after the bag's: `hold_portal`, `hold_pet`, `send_junk` and
+`map_items`, none ticked on a first install, those on in the ini ticked after. `--extras LIST` does the same in both
+installers (`none`, or names with commas between); without it a reinstall leaves their lines as they are. The keys
+wanted are written as `KEY=1` after the bag's and the others' lines are removed. `set-extras --extras LIST`, the
+wizard's "Change the extras", changes them on an installed game: only the ini is written, its bag kept, without the
+360's package. Rumble is not among them: its switch is in the game's settings.
+`test_extras` runs both installers and the wizard's ticks.

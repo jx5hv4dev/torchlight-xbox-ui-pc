@@ -1,5 +1,5 @@
 // The wizard's screens (the owner's list, 2026-10-24): the games found, what to do with one that
-// has the mod, the 360's package, the bag, the summary, the progress and the result; the
+// has the mod, the 360's package, the bag, the extras, the summary, the progress and the result; the
 // system's pickers, and the wizard's own browser where there is none (the Steam Deck's Game Mode).
 #include "wizard_screens.h"
 
@@ -28,8 +28,8 @@ namespace fs = std::filesystem;
 namespace x360ui::wizard {
 namespace {
 
-enum class Screen { Games, Action, Uninstall, Package, Bag, Summary, Working, Result, Browser };
-enum class Goal { Install, Reinstall, ToPcBag, To360Bag, Uninstall, UninstallStep1, UninstallAnyway };
+enum class Screen { Games, Action, Uninstall, Package, Bag, Extras, Summary, Working, Result, Browser };
+enum class Goal { Install, Reinstall, ToPcBag, To360Bag, Extras, Uninstall, UninstallStep1, UninstallAnyway };
 
 const char* screen_name(Screen s) {
   switch (s) {
@@ -38,6 +38,7 @@ const char* screen_name(Screen s) {
     case Screen::Uninstall: return "uninstall";
     case Screen::Package: return "package";
     case Screen::Bag: return "bag";
+    case Screen::Extras: return "extras";
     case Screen::Summary: return "summary";
     case Screen::Working: return "working";
     case Screen::Result: return "result";
@@ -55,6 +56,18 @@ std::string store_label(const std::string& store) {
 
 // A path the player chose, from the system's pickers (UTF-8) or the browser.
 std::string utf8(const fs::path& p) { return utf8_path(p); }
+
+// The extras' ticks: the key in the ini, what is pressed and what it does.
+struct Extra {
+  const char *key, *label, *what;
+};
+const Extra kExtras[] = {
+    {"hold_portal", "Town portal: hold the d-pad's right", "Uses a town portal scroll from your bag."},
+    {"hold_pet", "Pet to town: hold the d-pad's left", "Sends your pet to sell what it carries."},
+    {"send_junk", "Send junk: click the right stick in the bag", "Moves your plain gear to the pet's bag, all at once."},
+    {"map_items", "Items on buttons: click the left stick on an item in the bag",
+     "Then press B, Y, LT or RT to put it there. When a stack runs out, the next one takes its place."},
+};
 
 struct Entry {
   std::string name;
@@ -85,6 +98,8 @@ struct Screens::State {
   // The bag.
   std::string bag = "pc";
   std::vector<std::string> saves;
+  // The extras, in kExtras' order: those on in the game's ini, then as ticked.
+  bool extras[IM_ARRAYSIZE(kExtras)] = {};
   bool no_backup_ok = false, loaded_each = false, anyway_ok = false;
 
   // The system's picker answers on its own thread.
@@ -335,7 +350,7 @@ struct Screens::State {
 
   // ---- the screens ----
   void games_screen() {
-    heading("Which Torchlight?", "1  Game   >   2  Package   >   3  Bag   >   4  Summary");
+    heading("Which Torchlight?", "1  Game   >   2  Package   >   3  Bag   >   4  Extras   >   5  Summary");
     ImGui::BeginChild("body", ImVec2(0, body_height()), ImGuiChildFlags_NavFlattened);
     if (games.empty()) muted("No PC Torchlight was found. Choose its folder below.");
     for (size_t i = 0; i < games.size(); i++) {
@@ -383,6 +398,8 @@ struct Screens::State {
     if (chosen < 0 || !games[size_t(chosen)].supported) return;
     game = games[size_t(chosen)];
     saves = saves_to_back_up(game.path);
+    for (int i = 0; i < IM_ARRAYSIZE(kExtras); i++)
+      extras[i] = std::find(game.extras.begin(), game.extras.end(), kExtras[i].key) != game.extras.end();
     if (game.has_mod) {
       go(Screen::Action);
     } else {
@@ -416,6 +433,9 @@ struct Screens::State {
     }
     ImGui::SameLine();
     muted(game.bag == "360" ? "Only the setting: then load and save each character." : "Only the setting; your saves are backed up first.");
+    if (ImGui::Button("Change the extras", ImVec2(w, 0))) { goal = Goal::Extras; go(Screen::Extras); }
+    ImGui::SameLine();
+    muted("Only the setting: shortcuts on the pad that the 360 did not have.");
     if (ImGui::Button("Uninstall", ImVec2(w, 0))) go(Screen::Uninstall);
     ImGui::SameLine();
     muted("Put the game back as it was.");
@@ -466,7 +486,7 @@ struct Screens::State {
   }
 
   void package_screen() {
-    heading("Your Xbox 360 package", "1  Game   >   2  Package   >   3  Bag   >   4  Summary");
+    heading("Your Xbox 360 package", "1  Game   >   2  Package   >   3  Bag   >   4  Extras   >   5  Summary");
     ImGui::BeginChild("body", ImVec2(0, body_height()), ImGuiChildFlags_NavFlattened);
     wrapped("Torchlight's Xbox LIVE Arcade package, copied from your console: a file without an extension, in "
             "Content\\0000000000000000\\58410A7E\\000D0000\\ on the console's drive. A folder extracted from it works too.");
@@ -490,7 +510,7 @@ struct Screens::State {
   }
 
   void bag_screen() {
-    heading("Which bag?", "1  Game   >   2  Package   >   3  Bag   >   4  Summary");
+    heading("Which bag?", "1  Game   >   2  Package   >   3  Bag   >   4  Extras   >   5  Summary");
     ImGui::BeginChild("body", ImVec2(0, body_height()), ImGuiChildFlags_NavFlattened);
     const float h = ImGui::GetTextLineHeightWithSpacing() * 2 + ImGui::GetStyle().FramePadding.y;
     if (entered && bag == "pc") focus();
@@ -527,12 +547,46 @@ struct Screens::State {
     }
     ImGui::EndChild();
     const bool ok = bag == "pc" || !saves.empty() || no_backup_ok;
-    if (footer("Next", ok)) go(Screen::Summary);
+    if (footer("Next", ok)) go(goal == Goal::To360Bag ? Screen::Summary : Screen::Extras);
+  }
+
+  void extras_screen() {
+    heading("Any extras?", goal == Goal::Extras ? "1  Game   >   Extras   >   Summary"
+                                                : "1  Game   >   2  Package   >   3  Bag   >   4  Extras   >   5  Summary");
+    ImGui::BeginChild("body", ImVec2(0, body_height()), ImGuiChildFlags_NavFlattened);
+    muted("Shortcuts the 360 did not have. Tick the ones you want; you can change them here later.");
+    focus_here_once();
+    // Close together: all of it shows at the window's first size, without scrolling.
+    const ImVec2 gap = ImGui::GetStyle().ItemSpacing;
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(gap.x, gap.y * 0.2f));
+    const float indent = ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x;
+    for (int i = 0; i < IM_ARRAYSIZE(kExtras); i++) {
+      ImGui::Checkbox(kExtras[i].label, &extras[i]);
+      took();
+      ImGui::Indent(indent);
+      muted(kExtras[i].what);
+      ImGui::Unindent(indent);
+      ImGui::Dummy(ImVec2(0, gap.y * 0.5f));
+    }
+    ImGui::PopStyleVar();
+    muted("Rumble has its own switch, in the game's settings.");
+    ImGui::EndChild();
+    if (footer("Next", true)) go(Screen::Summary);
+  }
+  std::string extras_text(const char* between, bool labels) const {
+    std::string s;
+    for (int i = 0; i < IM_ARRAYSIZE(kExtras); i++)
+      if (extras[i]) {
+        const std::string label = kExtras[i].label;
+        s += (s.empty() ? "" : between) + (labels ? label.substr(0, label.find(':')) : std::string(kExtras[i].key));
+      }
+    return s;
   }
 
   std::vector<std::string> command() const {
     std::vector<std::string> a;
     const bool install = goal == Goal::Install || goal == Goal::Reinstall;
+    const std::string on = extras_text(",", false), extras_arg = on.empty() ? "none" : on;
     if (goal == Goal::To360Bag) {
       a = {"set-bag", "--game", game.path, "--bag", bag, "--yes", "--console"};
       if (bag == "360" && saves.empty() && no_backup_ok) a.push_back("--no-backup-ok");
@@ -540,6 +594,9 @@ struct Screens::State {
       a = {"install", "--game", game.path, "--package", package, "--bag", bag, "--yes", "--console"};
       if (bag == "360" && saves.empty() && no_backup_ok) a.push_back("--no-backup-ok");
       if (!options.dll.empty()) a.insert(a.end(), {"--dll", options.dll});
+      a.insert(a.end(), {"--extras", extras_arg});
+    } else if (goal == Goal::Extras) {
+      a = {"set-extras", "--game", game.path, "--extras", extras_arg, "--yes", "--console"};
     } else {
       a = {"uninstall", "--game", game.path, "--yes", "--console"};
       if (goal == Goal::UninstallAnyway) a.push_back("--anyway");
@@ -552,12 +609,13 @@ struct Screens::State {
       case Goal::Reinstall: return "Install the mod again";
       case Goal::To360Bag: return bag == "360" ? "Switch to the 360's bag (nothing is converted again)" : "Keep PC's bag";
       case Goal::ToPcBag: case Goal::UninstallStep1: return "Switch to PC's bag (nothing is uninstalled)";
+      case Goal::Extras: return "Change the extras (nothing is converted again)";
       case Goal::Uninstall: case Goal::UninstallAnyway: return "Uninstall the mod";
     }
     return "";
   }
   void summary_screen() {
-    heading("Ready", "1  Game   >   2  Package   >   3  Bag   >   4  Summary");
+    heading("Ready", "1  Game   >   2  Package   >   3  Bag   >   4  Extras   >   5  Summary");
     ImGui::BeginChild("body", ImVec2(0, body_height()), ImGuiChildFlags_NavFlattened);
     const bool install = goal == Goal::Install || goal == Goal::Reinstall;
     const bool to360 = goal == Goal::To360Bag;
@@ -579,6 +637,10 @@ struct Screens::State {
       row("Game", store_label(game.store) + ":  " + game.path);
       if (install) row("Package", package);
       if (install || to360) row("Bag", bag == "360" ? "The 360's (50 slots)" : "PC's (3 x 21 slots)");
+      if (install || goal == Goal::Extras) {
+        const std::string on = extras_text(", ", true);
+        row("Extras", on.empty() ? "None" : on);
+      }
       const bool backs_up = ((install || to360) && bag == "360") || goal == Goal::UninstallAnyway;
       if (backs_up) {
         std::string b = saves.empty() ? "No save folder was found: none is backed up." : "Your saves, beside them:";
@@ -589,7 +651,7 @@ struct Screens::State {
       ImGui::EndTable();
     }
     ImGui::EndChild();
-    const char* label = install ? "Install" : (goal == Goal::ToPcBag || goal == Goal::UninstallStep1 || to360) ? "Switch bag" : "Uninstall";
+    const char* label = install ? "Install" : goal == Goal::Extras ? "Change" : (goal == Goal::ToPcBag || goal == Goal::UninstallStep1 || to360) ? "Switch bag" : "Uninstall";
     if (footer(label, true, true, true)) start();
   }
 
@@ -687,7 +749,8 @@ struct Screens::State {
     const bool ok = code == 0;
     const bool installed = goal == Goal::Install || goal == Goal::Reinstall || (goal == Goal::To360Bag && bag == "360");
     const bool switched = goal == Goal::ToPcBag || goal == Goal::UninstallStep1;
-    heading(!ok ? "It did not work" : goal == Goal::To360Bag ? (bag == "360" ? "The 360's bag installed" : "PC's bag kept")
+    const bool changed = goal == Goal::Extras;
+    heading(!ok ? "It did not work" : changed ? "Extras changed" : goal == Goal::To360Bag ? (bag == "360" ? "The 360's bag installed" : "PC's bag kept")
                                     : installed ? "Installed" : switched ? "PC's bag installed" : "Uninstalled", "Done");
     ImGui::BeginChild("body", ImVec2(0, body_height()), ImGuiChildFlags_NavFlattened);
     if (!ok) {
@@ -695,7 +758,8 @@ struct Screens::State {
     } else {
       if (installed) wrapped("Start Torchlight with a pad connected.");
       if (switched) wrapped("Nothing was uninstalled. Start the game, load and save each character, and quit; then uninstall here.");
-      if (!installed && !switched) wrapped("The game is as it was before the mod. Saves were not touched.");
+      if (changed) wrapped("They take effect the next time Torchlight starts.");
+      if (!installed && !switched && !changed) wrapped("The game is as it was before the mod. Saves were not touched.");
       if (!backups.empty()) {
         ImGui::Spacing();
         wrapped("Your saves were backed up:");
@@ -711,7 +775,7 @@ struct Screens::State {
     ImGui::EndChild();
     ImGui::Separator();
     focus_here_once();
-    if (ok && (installed || switched) && can_open_game()) {
+    if (ok && (installed || switched || changed) && can_open_game()) {
       if (ImGui::Button("Open the game")) open_game();
       took();
       ImGui::SameLine();
@@ -798,6 +862,7 @@ bool Screens::frame() {
     case Screen::Uninstall: s.uninstall_screen(); break;
     case Screen::Package: s.package_screen(); break;
     case Screen::Bag: s.bag_screen(); break;
+    case Screen::Extras: s.extras_screen(); break;
     case Screen::Summary: s.summary_screen(); break;
     case Screen::Working: s.working_screen(); break;
     case Screen::Result: s.result_screen(); break;
