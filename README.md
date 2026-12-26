@@ -23,7 +23,7 @@
 > | `map_items=1` | Click the left stick on an item in the bag, then B, Y, LT or RT: the item on that button, refilled from the bag |
 > | `rumble=1` | Rumble; also a checkbox in the settings screen |
 >
-> Played on Steam's version only.
+> Played on Steam's version, and briefly on GOG's.
 
 > **Beta:** Report problems in [Issues](https://github.com/YaPeL/torchlight-xbox-ui-pc/issues),
 > with the mod's log attached: `x360_ui.log`, in the game's folder (or in `%LOCALAPPDATA%\x360ui`
