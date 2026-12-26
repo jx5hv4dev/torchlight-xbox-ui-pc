@@ -123,6 +123,9 @@ DWORD x360_read_text(HANDLE f, char *buf, DWORD size, int *full);   /* cegui_pro
 /* The 360's brightness and contrast (doc section 45), on the 360's scale: 100-600 and 100-400, at the
  * start the 360's defaults, PC's own look under the relative ramp (the owner, 2026-10-30). */
 static int brightness_setting = X360_START_BRIGHTNESS, contrast_setting = X360_START_CONTRAST;
+/* Rumble (pad.c), off until x360_ui.ini's rumble=1 or the settings' checkbox: 1 on, 0 off, -1 not said here. */
+static int rumble_setting = -1;
+int x360_rumble_ini;
 /* key=N in text, or fallback (a number of up to 4 digits). */
 static int setting_number(const char *text, const char *key, int fallback) {
     unsigned i, j, k = len(key);
@@ -149,6 +152,7 @@ static void settings_load(void) {
         swap_setting = has(text, "swap_confirm_cancel=1");
         brightness_setting = setting_number(text, "brightness=", X360_START_BRIGHTNESS);
         contrast_setting = setting_number(text, "contrast=", X360_START_CONTRAST);
+        rumble_setting = has(text, "rumble=1") ? 1 : has(text, "rumble=0") ? 0 : -1;
     }
     if (brightness_setting < 100 || brightness_setting > 600) brightness_setting = X360_START_BRIGHTNESS;
     if (contrast_setting < 100 || contrast_setting > 400) contrast_setting = X360_START_CONTRAST;
@@ -169,6 +173,7 @@ static int settings_write(void) {
     put_text(text, &at, swap_setting > 0 ? "swap_confirm_cancel=1\r\n" : "swap_confirm_cancel=0\r\n");
     put_text(text, &at, "brightness="); put_number(text, &at, brightness_setting); put_text(text, &at, "\r\n");
     put_text(text, &at, "contrast="); put_number(text, &at, contrast_setting); put_text(text, &at, "\r\n");
+    if (rumble_setting >= 0) put_text(text, &at, rumble_setting ? "rumble=1\r\n" : "rumble=0\r\n");
     f = x360_data_open("x360_settings.ini", 0x40000000UL, 0, 2);   /* GENERIC_WRITE, CREATE_ALWAYS */
     if (f == (HANDLE)(long)-1) { x360_log("x360 settings: x360_settings.ini not written\r\n"); return 0; }
     WriteFile(f, text, at, &done, 0);
@@ -184,6 +189,19 @@ void x360_swap_setting_write(int on) {
     swap_setting = on;
     if (!settings_write()) return;
     x360_log(on ? "x360 prompts: Nintendo's layout on (from the next start)\r\n" : "x360 prompts: Nintendo's layout off (from the next start)\r\n");
+}
+int x360_rumble_setting(void) {
+    settings_load();
+#ifdef X360_TARGET_STEAM
+    return rumble_setting >= 0 ? rumble_setting : x360_rumble_ini;
+#else
+    return 0;   /* the camera shakes' fields were read in Steam's executable only (doc section 58) */
+#endif
+}
+void x360_rumble_setting_write(int on) {
+    settings_load();
+    rumble_setting = on;
+    if (settings_write()) x360_log(on ? "x360 settings: rumble on\r\n" : "x360 settings: rumble off\r\n");
 }
 int x360_brightness_setting(void) { settings_load(); return brightness_setting; }
 int x360_contrast_setting(void) { settings_load(); return contrast_setting; }

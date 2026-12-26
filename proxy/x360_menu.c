@@ -9803,6 +9803,50 @@ static void swap_checkbox_tick(const char *prefix) {
     }
 }
 
+/* Rumble's checkbox in PC's settings screen: of PC's own type, in the free place between Netbook
+ * Mode and Show Blood; saved when changed (proxy/setup.c), a sample felt when turned on. */
+int x360_rumble_setting(void);
+void x360_rumble_setting_write(int on);
+void x360_rumble_sample(void);
+__attribute__((unused)) static void rumble_checkbox_tick(const char *prefix) {
+    typedef void *(__fastcall *parent_fn)(const void *self, void *edx);
+    typedef unsigned char (__fastcall *is_sel_fn)(const void *self, void *edx);
+    typedef void (__fastcall *set_sel_fn)(void *self, void *edx, unsigned char on);
+    static parent_fn parent_of;
+    static is_sel_fn is_sel;
+    static set_sel_fn set_sel;
+    static int last_state;
+    void *box = win_of(prefix, "x360Rumble"), *left = win_of(prefix, "NetbookMode"), *right = win_of(prefix, "ShowBlood");
+    if (!parent_of) parent_of = (parent_fn)need("?getParent@Window@CEGUI@@QBEPAV12@XZ");
+    if (!is_sel) is_sel = (is_sel_fn)need("?isSelected@Checkbox@CEGUI@@QBE_NXZ");
+    if (!set_sel) set_sel = (set_sel_fn)need("?setSelected@Checkbox@CEGUI@@QAEX_N@Z");
+    if (!parent_of || !is_sel || !set_sel || !left || !right) return;
+    if (!box) {
+        char a[160], b[160];
+        float va[8], vb[8], half;
+        void *parent = parent_of(left, 0);
+        read_prop(left, "UnifiedAreaRect", a, sizeof a);
+        read_prop(right, "UnifiedAreaRect", b, sizeof b);
+        if (!parent || !parse_rect(a, va) || !parse_rect(b, vb)) return;
+        if (!(box = create_window(prefix, "x360Rumble", "GuiLook/Checkbox"))) return;
+        add_child(parent, 0, box);
+        half = (vb[1] - va[1]) * 0.5f;
+        va[1] += half; va[5] += half;
+        write_rect(a, va);
+        prop(box, "UnifiedAreaRect", a);
+        text(box, "Rumble");
+        last_state = x360_rumble_setting() != 0;
+        set_sel(box, 0, (unsigned char)last_state);
+        x360_log("x360 settings: rumble's checkbox made\r\n");
+        return;
+    }
+    if ((int)(is_sel(box, 0) != 0) != last_state) {
+        last_state = is_sel(box, 0) != 0;
+        x360_rumble_setting_write(last_state);
+        if (last_state) x360_rumble_sample();
+    }
+}
+
 /* ---- The 360's brightness and contrast (doc section 45) ----
  * The 360's two graphics sliders (settingsmenu_xenon's Brightness and Contrast) on the 360's scale,
  * brightness 100-600 a step of 10 and contrast 100-400 a step of 5 (sub_8237FD30, sub_82380CA8), the
@@ -10518,6 +10562,9 @@ static void pc_menus_nav_tick(void) {
     x360_pc_die_up = die || wp;
     x360_pc_settings_up = settings;
     if (settings) __try { swap_checkbox_tick(settings_prefix); } __except (1) { x360_log("x360 prompts: exception in the settings' checkbox\r\n"); }
+#ifdef X360_TARGET_STEAM
+    if (settings) __try { rumble_checkbox_tick(settings_prefix); } __except (1) { x360_log("x360 settings: exception in rumble's checkbox\r\n"); }
+#endif
     if (settings) __try { gamma_sliders_tick(settings_prefix); } __except (1) { x360_log("x360 gamma: exception in the settings' sliders\r\n"); }
     __try { gamma_frame(settings, settings_prefix); } __except (1) { x360_log("x360 gamma: exception applying the ramp\r\n"); }
     cursor_hook_install();

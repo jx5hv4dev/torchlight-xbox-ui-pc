@@ -4776,3 +4776,22 @@ when the converted folder is in the game's folder, and the proxy takes a relativ
 DLL's folder (`out_resolve`, in `read_config`). An absolute `out=` (an older ini, `C:\`, `Z:\`,
 `\\server`, `/`) is kept as it is. The log's `mode scheme, out "..."` line shows the resolved path.
 Tests: `OutResolveTest` (the function compiled on the host) and the installer's ini test.
+
+## 58. Rumble (an extra, off by default, 2026-12-26)
+
+Not the 360's: **[read, 360]** its image imports XamInputGetCapabilities and XamInputGetState and not
+XamInputSetState, so it never moves the pad's motors. A checkbox in PC's settings screen, kept in
+`x360_settings.ini` (`rumble=1` or `0`); `rumble=1` in `x360_ui.ini` is the start's. In Steam's build only:
+the fields below were not checked in GOG's executable (Epic's too), whose build has neither.
+- **[read, PC]** The game names a camera shake for each blow, blast, quake and heavy step
+  (`media/graphs/camerashakes`), and each goes into its camera control's lists (`CCameraControl`, the client's
+  `+0x10`: `+0x3c` and `+0x4c`, pointers to a pointer to the `CCameraShake`). Its fields: seconds `+0x58`, gone
+  `+0x5c`, magnitude `+0x60`, name `+0x78`, place `+0x98`, `+0xa4` whether it has one, `+0xa5` whether it fades:
+  by 0.1 for each unit past 2 (Steam `0x5e1ca0`). Read in Steam's code.
+- **[port]** (`rumble_tick` in `proxy/pad.c`) The lists are only read, each frame of play. A new shake is a pulse
+  by its name, weaker with the same distance; critical hits, kills and barrels are light and five a
+  second at most; a loss of 3% of the health or more is a thump by its size. The strongest at a time is
+  sent, never the sum. The motors stop when the window is not the active one and when a load holds
+  the game up.
+- **[run, Steam 17685, 2026-12-26]** Played with an Xbox pad: kills, barrels, skills, blasts and a troll's steps
+  felt. The hero's death, and other pads: not tried.
