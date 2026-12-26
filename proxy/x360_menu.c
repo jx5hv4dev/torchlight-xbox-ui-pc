@@ -5611,6 +5611,14 @@ static void petcmd_pad(unsigned pressed, int lx) {
     if (pressed & 0x8000) {                                             /* Y */
         if (!pet_can_depart(pet)) { x360_log("x360 menu: the pet cannot depart from here\r\n"); return; }
         pet_depart(pet);
+        unsigned char *level_ = ui ? *(unsigned char **)(ui + GOG_UI_LEVEL) : 0;
+        if (!pet_can_depart(pet)) { x360_log("x360 menu: the pet cannot depart from here\r\n"); return; }
+        {
+            unsigned char *owner = *(unsigned char **)(ui + 0x1c);
+            void *emitter = owner ? *(void **)(owner + 0x230) : 0;
+            if (emitter) ((play_sound_fn)GOG_PLAY_SOUND)(emitter, 0, 0x2b, 0.0f, *(float *)0x00a8ec04);
+        }
+        ((send_to_town_fn)GOG_SEND_TO_TOWN)(pet, 0, level_);
         x360_log("x360 menu: the pet goes to town\r\n");
         petcmd_show(0);
     }
