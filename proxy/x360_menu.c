@@ -1305,16 +1305,32 @@ static void row_icon_size(int row, unsigned char *item, const char *image) {
     prop(slot, "VerticalAlignment", "Centre");
 }
 
+/* A stick's click named as its pad names it, in the bumpers' images' colour: the 360's images of the
+ * sticks are too dark to read at a prompt's size. The bag's prompts of the extras. */
+const char *x360_pad_style(void);   /* setup.c */
+static void *create_static(const char *prefix, const char *name);
+static const char *stick_name(int right) {
+    static int playstation = -1;
+    if (playstation < 0) playstation = x360_pad_style()[0] == 'p';
+    return playstation ? right ? "R3" : "L3" : right ? "RS" : "LS";
+}
+static void hint_font(void *w, const char *colour) { if (w) { prop(w, "Font", "X360_Serif"); prop(w, "TextColour", colour); } }
+static void stick_text(void *w, int right) { hint_font(w, "FFCEC596"); if (w) text(w, stick_name(right)); }
+
 /* The bar's buttons as the 360's sub_8236E888 places them: a button with no text is hidden, one
  * with a text shown with it (sub_8236E7B0); each takes its icon's width plus, with a text, the
  * text's (A and X also 2.5); a gap of max(0, (0.9 x the tray's width - their sum) x 0.15) after
  * each one with a text; the group centred (x = half the gap - half the sum + 5): A, then Y, then
  * X, each at the widths of the ones before it. Its constants are pixels at 720 rows, so they are
- * scaled here by height / 720. */
-static void place_buttons(const char *a, const char *y, const char *x) {
+ * scaled here by height / 720. After them, with the extra map_items=1, the left stick's click with
+ * its text l (not the 360's; without a text it is not made). */
+extern int x360_map_items;
+static unsigned char *itemmap_item(void);
+static void place_buttons(const char *a, const char *y, const char *x, const char *l) {
     void *ba = win("buttonA"), *by = win("buttonY"), *bx = win("buttonX"), *tray = win("buttontray");
     char value[128];
-    float va[8], vy[8], vx[8], vt[8], icon, s = k * 768.0f / 720.0f, wa, wy, wx, gap, sum, left;
+    float va[8], vy[8], vx[8], vt[8], icon, s = k * 768.0f / 720.0f, wa, wy, wx, wk = 0, wl = 0, gap, sum, left;
+    void *key = win("x360AssignKey"), *label = win("x360AssignText");
     if (!ba || !by || !bx || !tray) return;
     read_prop(tray, "UnifiedAreaRect", value, sizeof value);
     if (!parse_rect(value, vt)) return;
@@ -1332,12 +1348,26 @@ static void place_buttons(const char *a, const char *y, const char *x) {
     wa = (a[0] ? text_width(win("buttonAtext"), a) + 2.5f * s : 0) + icon;
     wx = (x[0] ? text_width(win("buttonXtext"), x) + 2.5f * s : 0) + icon;
     wy = (y[0] ? text_width(win("buttonYtext"), y) : 0) + icon;
-    gap = (0.9f * (vt[5] - vt[1]) - (wy + wx + wa)) * 0.15f;
+    if (l[0] && !key) {
+        const char *pre = panels[active_panel].prefix;
+        key = create_static(pre, "x360AssignKey");
+        label = create_static(pre, "x360AssignText");
+        if (key) { add_child(tray, 0, key); stick_text(key, 0); }
+        if (label) { add_child(tray, 0, label); hint_font(label, "FFCCCACF"); }
+    }
+    if (key) show(key, l[0] != 0);
+    if (label) show(label, l[0] != 0);
+    if (l[0] && key && label) {
+        text(label, l);
+        wk = text_width(key, stick_name(0)) + 3.0f * s;
+        wl = wk + text_width(label, l) + 2.5f * s;
+    }
+    gap = (0.9f * (vt[5] - vt[1]) - (wy + wx + wa + wl)) * 0.15f;
     if (gap < 0) gap = 0;
     if (a[0]) wa += gap;
     if (y[0]) wy += gap;
     if (x[0]) wx += gap;
-    sum = wa + wy + wx;
+    sum = wa + wy + wx + wl;
     left = gap * 0.5f - sum * 0.5f + 5.0f * s;
     va[1] = left; va[5] = left + icon;
     vy[1] = left + wa; vy[5] = vy[1] + icon;
@@ -1345,6 +1375,11 @@ static void place_buttons(const char *a, const char *y, const char *x) {
     write_rect(value, va); prop(ba, "UnifiedAreaRect", value);
     write_rect(value, vy); prop(by, "UnifiedAreaRect", value);
     write_rect(value, vx); prop(bx, "UnifiedAreaRect", value);
+    if (wl > 0) {   /* two texts from the bar's left edge, 22 high and 2 under its middle as the others' */
+        float at = (vt[5] - vt[1] - icon) * 0.5f + left + wa + wy + wx, top = (vt[7] - vt[3]) * 0.5f - 9.0f * k;
+        set_size(key, at, top, wk + 4.0f * k, 22.0f * k);
+        set_size(label, at + wk, top, wl - wk + 8.0f * k, 22.0f * k);
+    }
 }
 
 /* The section of a bag that an item goes to (PC's 0x4e8410 its type, 0x4e84a0 the type's section;
@@ -1727,7 +1762,7 @@ static void refresh(void) {
                                                  : "act.equip");
                 x = x360_text("act.swap"); y = x360_text("act.drop");
             }
-            place_buttons(a, y, x);
+            place_buttons(a, y, x, x360_map_items && !shop && itemmap_item() ? "Assign" : "");
         }
     }
 }
@@ -6338,6 +6373,33 @@ void x360_inventory_pad(unsigned pressed, unsigned buttons, int lx, int ly) {
         x360_log("x360 inv: exception stopping a cut move: saves held\r\n");
     }
 }
+/* ---- the pet's bag's foot: the right stick's click (send_junk=1) ----
+ * Beside the count of the pet's bag, where the hero's has its gold, while a pet is there to take the
+ * plain gear. Not at a shop, where it does nothing. */
+static void junk_hint(void) {
+    static int shown;
+    void *size = win_of(PET_PREFIX, "inventorysize"), *key = win_of(PET_PREFIX, "x360JunkKey"), *label;
+    unsigned char *pet = the_pet();
+    int on = page == 0 && !shop && pet && *(int *)(pet + 0x284) != 0x29 && *(int *)(pet + 0x284) != 0x2a;
+    if (!x360_send_junk || !size) return;
+    if (!key) {
+        if (!on || !(key = create_static(PET_PREFIX, "x360JunkKey"))) return;
+        add_child(parent_of(size), 0, key);
+        label = create_static(PET_PREFIX, "x360JunkText");
+        if (label) add_child(parent_of(size), 0, label);
+        stick_text(key, 1);
+        hint_font(label, "FFCCCACF");
+        text(label, "Send junk");
+        set_size(key, 172.0f * k, 599.0f * k, 24.0f * k, 22.0f * k);
+        set_size(label, 172.0f * k + text_width(key, stick_name(1)) + 4.0f * k, 599.0f * k, 96.0f * k, 22.0f * k);
+        shown = -1;
+    }
+    if (shown == on) return;
+    shown = on;
+    show(key, on);
+    show(win_of(PET_PREFIX, "x360JunkText"), on);
+}
+
 static void inventory_pad(unsigned pressed, unsigned buttons, int lx, int ly) {
     static unsigned next_repeat;
     static int held_dir;
@@ -6346,6 +6408,7 @@ static void inventory_pad(unsigned pressed, unsigned buttons, int lx, int ly) {
     static unsigned last_print, last_check;
     if (!inventory_open || !find_world()) return;
     triggers_tick();
+    __try { junk_hint(); } __except (1) { x360_log("x360 inv: exception in the hints\r\n"); }
     if (petcmd_open) { petcmd_pad(pressed, lx); return; }
     if (sr_open) { sr_pad(pressed, lx); return; }
     if (sock_open) { sock_pad(pressed, ly); return; }

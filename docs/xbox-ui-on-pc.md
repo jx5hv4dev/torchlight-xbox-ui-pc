@@ -4810,3 +4810,11 @@ changes.
   put a trinket on, as with X.
 - **[run, Steam 17685, 2026-12-26]** Four plain items moved with one press. The pet's bag full, sockets,
   heirlooms, a save and reload after it, and GOG: not tried.
+
+## 59. The bag's two stick clicks shown (with the extras, 2026-12-26)
+
+Each where its action is, named as the pad names it (LS, RS; L3, R3 on PlayStation's), as the 360's stick images
+are too dark at that size. With `map_items=1`: in the selected item's bar, after the 360's buttons and spaced
+as they are (`place_buttons`), when the item can go on a button. With `send_junk=1`: at the foot of the pet's
+bag, where the hero's has its gold (`junk_hint`), while the pet is there. Without the options nothing is made.
+A first version in the frame's bottom row covered the 360's texts (the first run). This one: not run.
