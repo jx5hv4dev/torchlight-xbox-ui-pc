@@ -608,6 +608,81 @@ static void dead_zone_360(int *x, int *y, int dz) {
     *y = (int)(fy < 0.0f ? fy - 0.5f : fy + 0.5f);
 }
 
+/* ---- rumble: an extra, not the 360's (its image imports no XamInputSetState) ----
+ * Pulses, each with a strength for the heavy motor and the light one and an end; the strongest at a
+ * time is what the pad gets (never their sum), full for the first 40% of its time and then down to
+ * nothing. poll() sends them, in the menus too, and a thread stops the motors when the game's own is
+ * held up (a load); none while the game's window is not the active one. What asks for them is
+ * rumble_tick, below. */
+__declspec(dllimport) HANDLE __stdcall CreateThread(void *security, DWORD stack, DWORD (__stdcall *start)(void *), void *arg,
+                                                    DWORD flags, DWORD *id);
+__declspec(dllimport) void __stdcall Sleep(DWORD ms);
+int x360_rumble_setting(void);           /* setup.c: the settings' checkbox, else x360_ui.ini */
+typedef DWORD(__stdcall *xinput_set_state_fn)(DWORD pad, void *vibration);
+static xinput_set_state_fn xinput_set_state;
+static struct { float heavy, light; unsigned from, ms; } pulses[8];
+static volatile unsigned rumble_until;   /* the last pulse's end; 0 none */
+static volatile int rumble_on;           /* the motors were last sent on */
+static float pulse_level(int i, unsigned now) {
+    unsigned at = now - pulses[i].from, hold = pulses[i].ms * 2 / 5;
+    if (!pulses[i].ms) return 0.0f;
+    if (at >= pulses[i].ms) { pulses[i].ms = 0; return 0.0f; }
+    return at <= hold ? 1.0f : (float)(pulses[i].ms - at) / (float)(pulses[i].ms - hold);
+}
+static void rumble_apply(int allowed) {
+    static WORD sent_heavy, sent_light;
+    struct { WORD heavy, light; } v = {0, 0};
+    unsigned now = GetTickCount();
+    int i;
+    if (!xinput_set_state) return;
+    if (!allowed || !x360_rumble_setting()) { for (i = 0; i < 8; i++) pulses[i].ms = 0; }
+    for (i = 0; i < 8; i++) {
+        float level = pulse_level(i, now);
+        WORD heavy = (WORD)((int)(pulses[i].heavy * level * 31.0f + 0.5f) * 2114);   /* 32 steps: not a call a frame */
+        WORD light = (WORD)((int)(pulses[i].light * level * 31.0f + 0.5f) * 2114);
+        if (heavy > v.heavy) v.heavy = heavy;
+        if (light > v.light) v.light = light;
+    }
+    if (rumble_on ? v.heavy == sent_heavy && v.light == sent_light : !v.heavy && !v.light) return;
+    xinput_set_state(0, &v);
+    sent_heavy = v.heavy; sent_light = v.light;
+    rumble_on = v.heavy || v.light;
+}
+static DWORD __stdcall rumble_watch(void *arg) {
+    (void)arg;
+    for (;;) {
+        unsigned until = rumble_until;
+        Sleep(50);
+        if (rumble_on && until && until == rumble_until && (int)(GetTickCount() - until) > 60) {
+            struct { WORD heavy, light; } none = {0, 0};
+            xinput_set_state(0, &none);
+            rumble_on = 0;
+        }
+    }
+}
+static void rumble_pulse(float heavy, float light, unsigned ms) {
+    static int watched;
+    unsigned now = GetTickCount();
+    int i, at = 0;
+    if (!xinput_set_state || !x360_rumble_setting()) return;
+    if (!watched) {
+        HANDLE t = CreateThread(0, 0, rumble_watch, 0, 0, 0);
+        watched = 1;
+        if (t) CloseHandle(t);
+    }
+    for (i = 0; i < 8; i++) {   /* a free one, else the one that ends first */
+        if (!pulses[i].ms) { at = i; break; }
+        if ((int)(pulses[i].from + pulses[i].ms - (pulses[at].from + pulses[at].ms)) < 0) at = i;
+    }
+    pulses[at].heavy = heavy > 1.0f ? 1.0f : heavy;
+    pulses[at].light = light > 1.0f ? 1.0f : light;
+    pulses[at].from = now;
+    pulses[at].ms = ms;
+    if (!rumble_until || (int)(now + ms - rumble_until) > 0) rumble_until = (now + ms) | 1;
+}
+/* The settings' checkbox turned on: felt at once. */
+void x360_rumble_sample(void) { rumble_pulse(0.7f, 0.4f, 250); }
+
 static void poll(void) {
     unsigned now = GetTickCount(), old = buttons;
     /* The 360 reads the pad every frame; GetCursorPos comes several times a frame. */
@@ -641,6 +716,7 @@ static void poll(void) {
             HMODULE m = LoadLibraryA("xinput1_3.dll");
             xinput_tried = 1;
             xinput_get_state = m ? (xinput_get_state_fn)GetProcAddress(m, "XInputGetState") : 0;
+            xinput_set_state = m ? (xinput_set_state_fn)GetProcAddress(m, "XInputSetState") : 0;
             x360_log(xinput_get_state ? "pad: XInput found\r\n" : "pad: no XInput\r\n");
         }
         {
@@ -672,6 +748,7 @@ static void poll(void) {
             if (x360_swap_active && ((buttons & 0x1000) != 0) != ((buttons & 0x2000) != 0)) buttons ^= 0x3000;
         }
         record_tick(qms());   /* pad_record: the pad as the player moves it */
+        rumble_apply(GetActiveWindow() != 0);
     }
     menu_lx = lx;
     menu_ly = ly;
@@ -2313,6 +2390,119 @@ static void measure_turn(unsigned char *hero, unsigned now) {
     }
 }
 
+/* ---- what the pad's motors answer to ----
+ * The game's own camera shakes: its files and its combat code name one (media/graphs/camerashakes)
+ * for each blow, blast, quake and heavy step, and every one goes into the lists of its camera
+ * control (CCameraControl, the client's +0x10: +0x3c and +0x4c, each a pointer, a count and a
+ * capacity) as a pointer to {CCameraShake*, its id}. Only read here. A CCameraShake: +0x58 its
+ * seconds, +0x5c the seconds gone, +0x60 its magnitude, +0x78 its name (a std::wstring), +0x98 its
+ * place, +0xa4 whether it has one, +0xa5 whether it fades with the distance: PC's update (Steam
+ * 0x5e1ca0) takes 0.1 for each unit past 2, so nothing is left at 12. The same fade is used here.
+ * The hero's hits of note (CRITICAL) and kills (KILL) are light and at most five a second, so a
+ * pack is not one long buzz; plain hits give nothing. The hero's own wounds have no shake: a loss
+ * of 3% or more of the maximum health is a thump by its size. */
+#define SHAKE_LISTS_MAX 64
+static const struct { const char *name; float heavy, light; unsigned ms; int often; } shake_feel[] = {
+    {"CRITICAL", 0.0f, 0.45f, 70, 1}, {"BARRELBREAK", 0.15f, 0.4f, 80, 1}, {"STAB", 0.2f, 0.5f, 90, 1},
+    {"KILL", 0.4f, 0.15f, 120, 1},
+    {"SHOCK", 0.65f, 0.5f, 200, 0}, {"SHOCKSKILL", 0.6f, 0.5f, 200, 0}, {"STOMP", 0.85f, 0.4f, 280, 0},
+    {"BIGHIT", 0.85f, 0.4f, 260, 0}, {"CONSTRUCTSLAM", 0.9f, 0.4f, 300, 0}, {"ELEMENTALICEHIT", 0.8f, 0.5f, 260, 0},
+    {"DEATHEXPLODE", 0.8f, 0.5f, 320, 0}, {"GOBLINEXPLODE", 0.75f, 0.5f, 280, 0}, {"CRYSTALEXPLODE", 0.75f, 0.5f, 280, 0},
+    {"ROCKEXPLODE", 0.8f, 0.4f, 320, 0},
+    {"TROLLSTEP", 0.45f, 0.0f, 150, 0}, {"TROLLHIT", 0.8f, 0.3f, 240, 0}, {"TROLLDIE", 1.0f, 0.4f, 400, 0},
+    {"TROLL_BERSERK", 0.6f, 0.3f, 600, 0}, {"QUAKE0", 0.5f, 0.1f, 700, 0}, {"QUAKE1", 0.5f, 0.1f, 700, 0},
+    {"QUAKE2", 0.6f, 0.15f, 800, 0}, {"ORDAKSHOWS", 0.7f, 0.2f, 900, 0},
+};
+static void shake_started(const unsigned char *shake, unsigned char *hero) {
+    static unsigned often_at;
+    static int logged;
+    const unsigned char *str = shake + 0x78;
+    unsigned n = *(const unsigned *)(str + 0x14), i, j, now = GetTickCount(), ms = 180;
+    const unsigned short *w = *(const unsigned *)(str + 0x18) >= 8 ? *(const unsigned short *const *)(str + 4) : (const unsigned short *)(str + 4);
+    float heavy = 0.5f, light = 0.25f, fade = 1.0f;   /* a name not in the table */
+    int often = 0;
+    char name[32];
+    for (i = 0; i < n && i + 1 < sizeof name; i++) name[i] = (char)(w[i] >= 'a' && w[i] <= 'z' ? w[i] - 32 : w[i] < 128 ? w[i] : '?');
+    name[i] = 0;
+    for (i = 0; i < sizeof shake_feel / sizeof shake_feel[0]; i++) {
+        for (j = 0; name[j] && name[j] == shake_feel[i].name[j]; j++) {}
+        if (name[j] || shake_feel[i].name[j]) continue;
+        heavy = shake_feel[i].heavy; light = shake_feel[i].light; ms = shake_feel[i].ms; often = shake_feel[i].often;
+        break;
+    }
+    if (shake[0xa4] && shake[0xa5]) {
+        float at[3], dx, dz, far_;
+        ((get_position_fn)GOG_GET_POSITION)(hero, 0, at, 1);
+        dx = at[0] - *(const float *)(shake + 0x98);
+        dz = at[2] - *(const float *)(shake + 0xa0);
+        far_ = root(dx * dx + dz * dz);
+        fade = far_ <= 2.0f ? 1.0f : 1.0f - (far_ - 2.0f) * 0.1f;
+    }
+    if (logged < 150) {   /* for a report */
+        logged++;
+        x360_log("pad: shake "); x360_log(name);
+        x360_log(" magnitude x100 "); x360_log_num((long)(*(const float *)(shake + 0x60) * 100.0f));
+        x360_log(" ms "); x360_log_num((long)(*(const float *)(shake + 0x58) * 1000.0f));
+        x360_log(" near x100 "); x360_log_num((long)(fade * 100.0f)); x360_log("\r\n");
+    }
+    if (fade <= 0.05f) return;
+    if (often) {
+        if (now - often_at < 200) return;
+        often_at = now;
+    }
+    rumble_pulse(heavy * fade, light * fade, ms);
+}
+static void rumble_tick(unsigned char *client, unsigned char *hero) {
+    typedef int (__fastcall *max_fn)(void *unit, void *edx);
+    static struct { unsigned char *shake; float gone; } seen[SHAKE_LISTS_MAX];
+    static int seen_n, told;
+    static unsigned char *who;
+    static float before;
+    static unsigned at;
+    unsigned now = GetTickCount();
+    unsigned char *cam = *(unsigned char **)(client + 0x10);
+    float health, most, lost;
+    if (!x360_rumble_setting()) { seen_n = 0; who = 0; return; }
+    __try {
+        struct { unsigned char *shake; float gone; } live[SHAKE_LISTS_MAX];
+        int n = 0, list, j;
+        for (list = 0x3c; cam && list <= 0x4c; list += 0x10) {
+            void ***entries = *(void ****)(cam + list);
+            unsigned count = *(unsigned *)(cam + list + 4), i;
+            if (count > *(unsigned *)(cam + list + 8)) continue;   /* more than its capacity: no list */
+            for (i = 0; entries && i < count && n < SHAKE_LISTS_MAX; i++) {
+                unsigned char *shake = entries[i] ? (unsigned char *)entries[i][0] : 0;
+                if (!shake) continue;
+                live[n].shake = shake;
+                live[n].gone = *(float *)(shake + 0x5c);
+                for (j = 0; j < seen_n && !(seen[j].shake == shake && seen[j].gone <= live[n].gone); j++) {}
+                n++;
+                if (j == seen_n) shake_started(shake, hero);
+            }
+        }
+        for (j = 0; j < n; j++) { seen[j].shake = live[j].shake; seen[j].gone = live[j].gone; }
+        seen_n = n;
+    } __except (1) {
+        seen_n = 0;
+        if (!told) { told = 1; x360_log("pad: rumble: the camera's shakes not read\r\n"); }
+    }
+    health = *(float *)(hero + 0x394);                    /* CCharacter: its health */
+    most = (float)((max_fn)0x004901e0)(hero, 0);          /* and its maximum */
+    lost = who == hero && now - at < 250 ? before - health : 0.0f;   /* a gap (a menu, a load) is no hit */
+    who = hero; before = health; at = now;
+    if (most >= 1.0f && lost >= most * 0.03f) {
+        float hard = (lost / most - 0.03f) / 0.17f;
+        static int logged;
+        if (hard > 1.0f) hard = 1.0f;
+        rumble_pulse(0.45f + 0.55f * hard, 0.2f + 0.4f * hard, 160 + (unsigned)(int)(120.0f * hard));
+        if (logged < 60) {
+            logged++;
+            x360_log("pad: rumble: health lost "); x360_log_num((long)lost);
+            x360_log(" of "); x360_log_num((long)most); x360_log("\r\n");
+        }
+    }
+}
+
 static void order(void) {
     unsigned now = GetTickCount();
     if (!game_window) game_window = GetActiveWindow();
@@ -2420,6 +2610,7 @@ static void order(void) {
          * GOG's +0x284) is 5 or 6 (OT's AISTATE_DYING and AISTATE_DEAD) or the hero is not alive
          * (its virtual +0x20). The candidates and their highlight are dropped. */
         int state = *(int *)(hero + 0x284);
+        rumble_tick(client, hero);   /* before the test: the last wound too */
         if (state == 5 || state == 6 || !((bool_fn)(*(void ***)hero)[0x20 / 4])(hero, 0)) {
             candidate = any_candidate = item_candidate = 0;
             highlight(level, 0);

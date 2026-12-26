@@ -35,6 +35,7 @@
  *   pad_walk_dest=0                             the old destination, 2 units every 0.1 s (to compare)
  *   pad_path_cap=0                              the hero's path search at PC's 800 nodes, not the 360's 200 (to compare)
  *   pad_log=1                                   the pad's detailed diagnosis in the log (costly)
+ *   rumble=1                                    an extra, not the 360's: the pad's motors, on until the settings' checkbox says
  *   pad_replay=Z:\path\route.txt               a recorded stick instead of XInput (a test; pad.c)
  *   pad_trace=1                                 the hero's path to x360_trace-<date>.csv (a test; pad.c)
  *   pad_record=1                                the pad to x360_record-<date>.txt, a replay file, and
@@ -635,6 +636,7 @@ static void read_config(void) {
         if (starts(line, "pad_face=0")) pad_old_face = 1;
         if (starts(line, "send_junk=1")) { extern int x360_send_junk; x360_send_junk = 1; }
         if (starts(line, "pad_log=1")) pad_log = 1;
+        if (starts(line, "rumble=1")) { extern int x360_rumble_ini; x360_rumble_ini = 1; }
         if (starts(line, "pad_walk_factor=0")) { extern int x360_walk_factor_on; x360_walk_factor_on = 0; }
         if (starts(line, "pad_walk_yaw=0")) { extern int x360_walk_yaw; x360_walk_yaw = 0; }
         if (starts(line, "pad_dead_zone=0")) { extern int x360_stick_dead_zone; x360_stick_dead_zone = 0; }
