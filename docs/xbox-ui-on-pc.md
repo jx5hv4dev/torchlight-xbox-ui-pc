@@ -4834,7 +4834,7 @@ nothing changes.
   set is empty when it has no skill (`sub_8233ED28`), whatever items it holds.
 - **[read, PC]** An item dropped on the hotbar (Steam `0x55a7d6`-`0x55a82f`: a type 1, no spell) puts its GUID,
   `+0x168`, in the hero's `+0x8b0 + 8 * slot` and clears the slot's skill, `+0x860 + 8 * slot` (Steam
-  `0x40c800`). Not checked in GOG's: section 16 found no field moved between the two.
+  `0x40c800`; GOG's, `0x40c930`, has the same instructions).
 - **[port]** (`itemmap_pad` in `proxy/x360_menu.c`) L3 on a usable item of the hero's bag opens the Skills
   page's mapping; B, Y, LT or RT writes the slot as PC's drop does, the d-pad shows the other set, L3 or X
   closes it. No item moves. PC's slot names one stack; once it is used up or gone, another of the same name in
