@@ -31,6 +31,10 @@ first (the original game deletes the items that do not fit PC's bag) and offers 
 Once the 360's bag was used, uninstall with PC's bag back asks whether each character was loaded
 and saved with it (no by default, --yes included; --anyway answers yes) and backs the saves up.
 
+--extras LIST turns on extras of the proxy, not the 360's (none, or names of EXTRAS with commas
+between: their keys in x360_ui.ini); not given, their lines are left as they are. set-extras does it
+on an installed game, without the package.
+
 The questions are asked in windows (tkinter) when there is a display, else on the console
 (--console forces it); --yes takes the defaults (PC's bag; at uninstall with the 360's bag, PC's
 bag installed instead) without asking.
@@ -151,8 +155,13 @@ def find_games(home=None):
     """[(store, path)] of the PC game's installs found (not checked for the build)."""
     home = home or os.path.expanduser("~")
     found = []
+    # X360UI_TEST_GAMES_UNDER (tests/user_paths.py): a game installed on the tester's computer is never found.
+    only = os.environ.get("X360UI_TEST_GAMES_UNDER")
 
     def add(store, path):
+        if only and not (path and os.path.normcase(os.path.realpath(path)).startswith(
+                os.path.normcase(os.path.realpath(only)).rstrip(os.sep) + os.sep)):
+            return
         if is_game(path) and (store, os.path.realpath(path)) not in found:
             found.append((store, os.path.realpath(path)))
 
@@ -405,6 +414,18 @@ def read_ini(game):
 TEST_OPTIONS = ("save_root", "hold_saves", "pad_detect", "console")
 
 
+# The extras a player can tick: their keys in x360_ui.ini, set to 1 when on (extra_names in
+# installer/src/install.cpp).
+EXTRAS = ("hold_portal", "hold_pet", "send_junk", "map_items")
+
+
+def parse_extras(text):
+    asked = [] if text == "none" else text.split(",")
+    if any(name not in EXTRAS for name in asked):
+        raise SystemExit("--extras is none, or some of " + ",".join(EXTRAS))
+    return [e for e in EXTRAS if e in asked]
+
+
 def is_test_option(key):
     return key in TEST_OPTIONS or key.startswith("test_")
 
@@ -427,8 +448,9 @@ def mod_data_folders(game):
     return [f for f in dict.fromkeys(found) if os.path.isdir(f)]
 
 
-def write_ini(game, out, bag="pc"):
-    """x360_ui.ini with the keys the installer owns set; other lines kept."""
+def write_ini(game, out, bag="pc", extras=None):
+    """x360_ui.ini with the keys the installer owns set; other lines kept. extras: the extras on, the
+    others' lines removed (None: their lines left as they are)."""
     path = os.path.join(game, "x360_ui.ini")
     old = read_ini(game)
     # Remembered once the 360's bag was used, until uninstall: a character not yet loaded and saved
@@ -436,6 +458,8 @@ def write_ini(game, out, bag="pc"):
     used = bag == "360" or old.get("bag") == "360" or old.get("bag_360_used") == "1"
     owned = {"mode": "scheme", "out": ini_out(game, out), "pad": "1", "pad_mode": "direct", "prompts": "auto",
              "bag": bag, "bag_360_used": "1" if used else None, "update_check": None}
+    if extras is not None:
+        owned.update((e, "1" if e in extras else None) for e in EXTRAS)
     lines = []
     if os.path.isfile(path):
         with open(path, encoding="utf-8", errors="ignore") as f:
@@ -573,7 +597,7 @@ def do_install(args):
             for b in backups:
                 print(f"saves backed up: {b}")
         out = convert_all(pak, image, os.path.join(game, "Pak.zip"), game)
-    write_ini(game, out, bag)
+    write_ini(game, out, bag, args.get("extras"))
     proxy = proxy_dll(build, game, args.get("dll"))
     build_proxy.install(game, proxy)
     built = os.path.dirname(proxy)
@@ -608,6 +632,20 @@ def do_set_bag(args):
     ask.info(("The 360's bag installed. Start Torchlight with a pad connected." if bag == "360"
               else "PC's bag installed. Load and save each character before uninstalling.")
              + (f"\n\nYour saves were backed up:\n" + "\n".join(backups) if backups else ""))
+    return 0
+
+
+def do_set_extras(args):
+    """The extras changed on an installed game: only x360_ui.ini is written, its bag kept."""
+    ask = Ask(args.get("console"), args.get("yes"))
+    game, _ = pick_game(args.get("game"), ask, installed_only=True)
+    if args.get("extras") is None:
+        raise SystemExit("set-extras needs --extras LIST (or --extras none).")
+    if not has_mod(game):
+        raise SystemExit(f"The mod is not installed in {game}.")
+    bag = "360" if read_ini(game).get("bag") == "360" else "pc"
+    write_ini(game, converted_folders(game)[0], bag, args["extras"])
+    ask.info("Extras changed. They take effect the next time Torchlight starts.")
     return 0
 
 
@@ -701,10 +739,11 @@ def do_list(args):
 
 def parse(argv):
     args, i = {"command": "install"}, 0
-    if argv and argv[0] in ("install", "uninstall", "set-bag", "list"):
+    if argv and argv[0] in ("install", "uninstall", "set-bag", "set-extras", "list"):
         args["command"], argv = argv[0], argv[1:]
     flags = {"--yes": "yes", "--console": "console", "--experimental": "experimental", "--anyway": "anyway"}
-    values = {"--game": "game", "--package": "package", "--x360-dir": "x360_dir", "--bag": "bag", "--dll": "dll"}
+    values = {"--game": "game", "--package": "package", "--x360-dir": "x360_dir", "--bag": "bag", "--dll": "dll",
+              "--extras": "extras"}
     while i < len(argv):
         a = argv[i]
         if a in flags:
@@ -717,12 +756,15 @@ def parse(argv):
         i += 1
     if args.get("bag") not in (None, "pc", "360"):
         raise SystemExit("--bag is pc or 360")
+    if "extras" in args:
+        args["extras"] = parse_extras(args["extras"])
     return args
 
 
 def main(argv=None):
     args = parse(sys.argv[1:] if argv is None else argv)
-    return {"install": do_install, "uninstall": do_uninstall, "set-bag": do_set_bag, "list": do_list}[args["command"]](args)
+    return {"install": do_install, "uninstall": do_uninstall, "set-bag": do_set_bag,
+            "set-extras": do_set_extras, "list": do_list}[args["command"]](args)
 
 
 if __name__ == "__main__":

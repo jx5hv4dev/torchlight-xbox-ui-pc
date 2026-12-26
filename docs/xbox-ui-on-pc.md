@@ -4883,3 +4883,12 @@ the fields below were not checked in GOG's executable (Epic's too), whose build 
   the game up.
 - **[run, Steam 17685, 2026-12-26]** Played with an Xbox pad: kills, barrels, skills, blasts and a troll's steps
   felt. The hero's death, and other pads: not tried.
+## 60. The extras in the installers (2026-12-26)
+
+Four of the extras are ticks in the wizard, on a page after the bag's: `hold_portal`, `hold_pet`, `send_junk` and
+`map_items`, none ticked on a first install, those on in the ini ticked after. `--extras LIST` does the same in both
+installers (`none`, or names with commas between); without it a reinstall leaves their lines as they are. The keys
+wanted are written as `KEY=1` after the bag's and the others' lines are removed. `set-extras --extras LIST`, the
+wizard's "Change the extras", changes them on an installed game: only the ini is written, its bag kept, without the
+360's package. Rumble is not among them: its switch is in the game's settings.
+`test_extras` runs both installers and the wizard's ticks.

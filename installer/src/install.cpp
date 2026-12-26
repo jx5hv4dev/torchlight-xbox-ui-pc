@@ -13,6 +13,7 @@
 #include <map>
 #include <memory>
 #include <set>
+#include <sstream>
 #include <thread>
 
 #include "bytes.h"
@@ -48,6 +49,11 @@ extern const char kLgplText[];
 extern const char kOflText[];
 extern const char kSdlNoticesText[];
 
+const std::vector<std::string>& extra_names() {
+  static const std::vector<std::string> names = {"hold_portal", "hold_pet", "send_junk", "map_items"};
+  return names;
+}
+
 namespace {
 
 // What a rollback could not undo, added to the last message (an elevated run's console closes).
@@ -56,9 +62,11 @@ std::string g_notes;
 const char* const kKeepMark = "x360ui-keep.txt";
 
 const char* const kUsage =
-    "x360ui-install [install] [--package FILE | --x360-dir DIR] [--game DIR] [--bag pc|360] [--yes] [--console]\n"
+    "x360ui-install [install] [--package FILE | --x360-dir DIR] [--game DIR] [--bag pc|360] [--extras LIST] [--yes] [--console]\n"
     "x360ui-install set-bag --bag pc|360 [--game DIR] [--yes] [--console]   (an installed game's bag, no package)\n"
     "               [--dll FILE]\n"
+    "x360ui-install set-extras --extras LIST [--game DIR] [--yes] [--console]   (an installed game's extras, no package)\n"
+    "               LIST: none, or hold_portal,hold_pet,send_junk,map_items (those wanted; not given: left as they are)\n"
     "x360ui-install uninstall [--game DIR] [--yes] [--console] [--anyway]\n"
     "x360ui-install list\n"
     "x360ui-install notices\n";
@@ -377,7 +385,9 @@ std::string ini_out(const fs::path& game, const fs::path& out) {
   return o.parent_path() == g ? S(o.filename()) : wine_path(out);
 }
 
-Bytes ini_text(const fs::path& game, const fs::path& out, const std::string& bag) {
+// extras: the extras on, the others' lines removed; without it their lines are left as they are.
+Bytes ini_text(const fs::path& game, const fs::path& out, const std::string& bag,
+               const std::vector<std::string>* extras = nullptr) {
   // Remembered once the 360's bag was used, until uninstall: a character not yet loaded and saved
   // with PC's bag would lose what does not fit it.
   auto old = read_ini(game);
@@ -386,6 +396,10 @@ Bytes ini_text(const fs::path& game, const fs::path& out, const std::string& bag
       {"mode", "scheme"}, {"out", ini_out(game, out)}, {"pad", "1"}, {"pad_mode", "direct"}, {"prompts", "auto"}, {"bag", bag}};
   if (used) owned.push_back({"bag_360_used", "1"});
   std::set<std::string> keys = {"mode", "out", "pad", "pad_mode", "prompts", "bag", "bag_360_used", "update_check"};
+  if (extras) {
+    for (const std::string& e : *extras) owned.push_back({e, "1"});
+    keys.insert(extra_names().begin(), extra_names().end());
+  }
   std::vector<U32> kept;
   for (const U32& line : ini_lines(game)) {
     const std::string key = utf8(py_strip(line.substr(0, line.find(U'='))));
@@ -690,6 +704,8 @@ fs::path proxy_file(const std::string& build, const std::string& given, const fs
 
 struct Args {
   std::string command = "install", game, package, x360_dir, bag, dll, result_file, progress_file;
+  bool extras_given = false;
+  std::vector<std::string> extras;
   bool yes = false, console = false, experimental = false, anyway = false, elevated = false;
   // Given to the elevated run by the first one: the save folders it found (that account's, not the
   // administrator's) and the answer that no backup is fine.
@@ -697,10 +713,31 @@ struct Args {
   bool saves_known = false, no_backup_ok = false;
 };
 
+// --extras: none, or names of extra_names' with commas between; kept in extra_names' order.
+std::vector<std::string> parse_extras(const std::string& list) {
+  std::set<std::string> asked;
+  if (list != "none") {
+    std::stringstream in(list + ",");
+    for (std::string name; std::getline(in, name, ',');) {
+      if (std::find(extra_names().begin(), extra_names().end(), name) == extra_names().end())
+        throw Exit("--extras is none, or some of hold_portal,hold_pet,send_junk,map_items");
+      asked.insert(name);
+    }
+  }
+  std::vector<std::string> on;
+  for (const std::string& e : extra_names()) if (asked.count(e)) on.push_back(e);
+  return on;
+}
+std::string extras_list(const std::vector<std::string>& on) {
+  std::string s;
+  for (const std::string& e : on) s += (s.empty() ? "" : ",") + e;
+  return s.empty() ? "none" : s;
+}
+
 Args parse(const std::vector<std::string>& argv) {
   Args a;
   size_t i = 0;
-  if (!argv.empty() && (argv[0] == "install" || argv[0] == "uninstall" || argv[0] == "set-bag" || argv[0] == "list" || argv[0] == "notices"))
+  if (!argv.empty() && (argv[0] == "install" || argv[0] == "uninstall" || argv[0] == "set-bag" || argv[0] == "set-extras" || argv[0] == "list" || argv[0] == "notices"))
     a.command = argv[i++];
   for (; i < argv.size(); i++) {
     const std::string& s = argv[i];
@@ -712,6 +749,7 @@ Args parse(const std::vector<std::string>& argv) {
     else if (s == "--saves-known") a.saves_known = true;
     else if (s == "--no-backup-ok") a.no_backup_ok = true;
     else if (i + 1 < argv.size() && s == "--save-folder") a.saves.push_back(argv[++i]);
+    else if (i + 1 < argv.size() && s == "--extras") { a.extras_given = true; a.extras = parse_extras(argv[++i]); }
     else if (i + 1 < argv.size() && s == "--result-file") a.result_file = argv[++i];
     else if (i + 1 < argv.size() && s == "--progress-file") a.progress_file = argv[++i];
     else if (i + 1 < argv.size() && (s == "--game" || s == "--package" || s == "--x360-dir" || s == "--bag" || s == "--dll")) {
@@ -818,6 +856,7 @@ int do_install(const Args& args) {
     for (const auto& f : folders) again.insert(again.end(), {"--save-folder", S(f)});
     if (no_backup_ok) again.push_back("--no-backup-ok");
     if (experimental_ok) again.push_back("--experimental");
+    if (args.extras_given) again.insert(again.end(), {"--extras", extras_list(args.extras)});
     if (!args.dll.empty()) again.insert(again.end(), {"--dll", absolute(args.dll)});
     if (!args.elevated) {
       const int code = with_permission(ask, game, again);
@@ -876,7 +915,7 @@ int do_install(const Args& args) {
       ch.put_aside(dests[k]);
       ch.rename(partials[k], dests[k]);
     }
-    ch.write(game / "x360_ui.ini", ini_text(game, dests[0], bag));
+    ch.write(game / "x360_ui.ini", ini_text(game, dests[0], bag, args.extras_given ? &args.extras : nullptr));
     install_proxy(ch, game, proxy);
     if (std::getenv("X360UI_TEST_FAIL_AFTER_PROXY")) throw Exit("a failure asked for by a test");
     ch.commit();
@@ -940,6 +979,29 @@ int do_set_bag(const Args& args) {
     for (const auto& b : backups) done += "\n" + S(b);
   }
   finish(ask, done);
+  return 0;
+}
+
+// The extras changed on an installed game: only the ini is written, its bag kept.
+int do_set_extras(const Args& args) {
+  Ask ask(args.console, args.yes);
+  auto [game, build] = pick_game(args.game, ask, args.yes, true);
+  (void)build;
+  if (!args.extras_given) throw Exit("set-extras needs --extras LIST (or --extras none).");
+  if (!has_mod(S(game))) throw Exit("The mod is not installed in " + S(game) + ".");
+  if (!args.elevated) {
+    const int code = with_permission(ask, game, {"set-extras", "--game", S(game), "--extras", extras_list(args.extras),
+                                                 "--yes", "--console", "--elevated"});
+    if (code >= 0) return code;
+  } else if (!can_write(game)) {
+    throw Exit("Cannot write into " + S(game) + "; nothing was changed.");
+  }
+  const std::string bag = read_ini(game)["bag"] == "360" ? "360" : "pc";
+  Change ch(game);
+  ch.write(game / "x360_ui.ini", ini_text(game, converted_folders(game)[0], bag, &args.extras));
+  ch.commit();
+  progress(1.0, "Extras changed");
+  finish(ask, "Extras changed. They take effect the next time Torchlight starts.");
   return 0;
 }
 
@@ -1132,7 +1194,7 @@ void set_shared_console(bool shared) { g_shared_console = shared; }
 int installer_main(const std::vector<std::string>& argv) {
   try {
     const Args a = parse(argv);
-    if (g_shared_console && !a.yes && (a.command == "install" || a.command == "uninstall" || a.command == "set-bag"))
+    if (g_shared_console && !a.yes && (a.command == "install" || a.command == "uninstall" || a.command == "set-bag" || a.command == "set-extras"))
       throw Exit("Its questions would be asked in the terminal, whose input the shell reads too: give --yes with the "
                  "options (--game, --package or --x360-dir, --bag), or run it without arguments for its window.");
     g_result_file = a.result_file;
@@ -1141,6 +1203,7 @@ int installer_main(const std::vector<std::string>& argv) {
     if (a.command == "notices") return do_notices();
     if (a.command == "uninstall") return do_uninstall(a);
     if (a.command == "set-bag") return do_set_bag(a);
+    if (a.command == "set-extras") return do_set_extras(a);
     return do_install(a);
   } catch (const Exit& e) {
     report_error(e.what() + (g_notes.empty() ? "" : "\n\nNot all could be undone:" + g_notes), argv);
@@ -1178,6 +1241,7 @@ GameFound describe(const std::string& store, const fs::path& game) {
     auto ini = read_ini(game);
     g.bag = ini["bag"] == "360" ? "360" : "pc";
     g.bag_360_used = ini["bag"] == "360" || ini["bag_360_used"] == "1";
+    for (const std::string& e : extra_names()) if (ini[e] == "1") g.extras.push_back(e);
   }
   return g;
 }
