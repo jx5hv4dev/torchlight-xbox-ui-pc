@@ -151,8 +151,13 @@ def find_games(home=None):
     """[(store, path)] of the PC game's installs found (not checked for the build)."""
     home = home or os.path.expanduser("~")
     found = []
+    # X360UI_TEST_GAMES_UNDER (tests/user_paths.py): a game installed on the tester's computer is never found.
+    only = os.environ.get("X360UI_TEST_GAMES_UNDER")
 
     def add(store, path):
+        if only and not (path and os.path.normcase(os.path.realpath(path)).startswith(
+                os.path.normcase(os.path.realpath(only)).rstrip(os.sep) + os.sep)):
+            return
         if is_game(path) and (store, os.path.realpath(path)) not in found:
             found.append((store, os.path.realpath(path)))
 

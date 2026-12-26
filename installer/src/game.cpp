@@ -339,6 +339,19 @@ std::vector<std::pair<std::string, std::string>> find_games(const std::string& h
   auto add = [&](const std::string& store, const std::string& path) {
     if (!is_game(path)) return;
     const auto e = std::make_pair(store, realpath(path));
+    // X360UI_TEST_GAMES_UNDER (tests/user_paths.py): a game installed on the tester's computer is never found.
+    if (const char* only = std::getenv("X360UI_TEST_GAMES_UNDER")) {
+      auto plain = [](std::string s) {
+#ifdef _WIN32
+        s = lower(s);
+        std::replace(s.begin(), s.end(), '\\', '/');
+#endif
+        return s;
+      };
+      std::string under = plain(realpath(only));
+      if (under.empty() || under.back() != '/') under += '/';
+      if (plain(e.second).compare(0, under.size(), under) != 0) return;
+    }
     if (std::find(found.begin(), found.end(), e) == found.end()) found.push_back(e);
   };
   JsonValue heroic;

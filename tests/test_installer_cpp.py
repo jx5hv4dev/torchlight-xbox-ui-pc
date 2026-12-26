@@ -474,6 +474,16 @@ class InstallCppTest(unittest.TestCase):
     leaves the folder as it was; then what only the C++ one does (undoing a failed install, a
     folder it may not write)."""
 
+    @classmethod
+    def setUpClass(cls):
+        """Nothing runs when either installer still finds a game outside the temporary folder."""
+        for cmd in ([sys.executable, os.path.join(TOOLS, "install.py")], [BINARY]):
+            r = subprocess.run(cmd + ["list"], capture_output=True, text=True)
+            real = [l for l in r.stdout.splitlines() if ": " in l
+                    and not l.split(": ", 1)[1].lower().startswith(user_paths.TEMP.lower())]
+            if real:
+                raise user_paths.RealUserPathError("a real game is in the tests' reach: " + "; ".join(real))
+
     def setUp(self):
         from test_tools import fake_exe
         self.root = os.path.realpath(tempfile.mkdtemp())     # Windows: the long form the installers write

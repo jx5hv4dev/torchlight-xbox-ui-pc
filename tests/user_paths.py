@@ -6,6 +6,8 @@ A test on Windows once backed up the real saves in %APPDATA%\\runic games\\torch
   HOMEPATH) point to a temporary folder for the whole run, the installers run by the tests too;
 - writing, removing or moving anything in the real ones fails the test that tried
   (RealUserPathError), except the system's temporary folder and this repository;
+- the installers find games only in the temporary folder (X360UI_TEST_GAMES_UNDER): on a computer
+  with Torchlight installed the tests once installed their synthetic mod into it;
 - check() (each test module's tearDownModule) fails when the real game's and mod's folders changed
   during the run, as a subprocess could do it out of reach of the patches (on Windows; a game or
   the mod running at the same time changes them too, so the tests are run without them).
@@ -132,7 +134,10 @@ def install():
     for v in ("APPDATA", "LOCALAPPDATA"):
         os.makedirs(os.path.join(FAKE, v), exist_ok=True)
     os.environ.update({"APPDATA": os.path.join(FAKE, "APPDATA"), "LOCALAPPDATA": os.path.join(FAKE, "LOCALAPPDATA"),
-                       "USERPROFILE": FAKE, "HOME": FAKE})
+                       "USERPROFILE": FAKE, "HOME": FAKE,
+                       # A Torchlight installed here (the registry, the stores' folders) is out of the
+                       # installers' reach: --yes takes the first game found, once a developer's own.
+                       "X360UI_TEST_GAMES_UNDER": TEMP})
     drive, rest = os.path.splitdrive(FAKE)
     if os.name == "nt":
         os.environ.update({"HOMEDRIVE": drive, "HOMEPATH": rest})
