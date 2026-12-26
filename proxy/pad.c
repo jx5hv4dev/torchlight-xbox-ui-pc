@@ -2427,6 +2427,10 @@ static void order(void) {
             return;
         }
     }
+    {
+        void x360_hold_pad(unsigned pressed, unsigned buttons);
+        x360_hold_pad(pressed, buttons);   /* the d-pad held (off by default) */
+    }
     ((get_position_fn)GOG_GET_POSITION)(hero, 0, pos, 1);
     world_at = qms();   /* this frame reached the world's input (trace_tick: a disturbed replay) */
     measure_turn(hero, now);

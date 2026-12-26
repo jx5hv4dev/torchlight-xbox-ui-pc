@@ -24,6 +24,8 @@
  *   pad_file=Z:\path\pad.txt                    its input from a file instead of XInput (tests)
  *   pad_edges=message                           the virtual button's edges as window messages
  *   pad_mode=direct                             option b: the proxy calls setDestination (GOG only)
+ *   hold_portal=1                               an extra, not the 360's: the d-pad's right held uses a town portal scroll
+ *   hold_pet=1                                  an extra, not the 360's: the d-pad's left held sends the pet to town
  *   pad_face=0                                  the old movement, setDestination only (to compare)
  *   pad_walk_factor=0                           no stick factor on the hero's speed (to compare; pad.c)
  *   pad_walk_yaw=0                              the walk's direction from the screen probe, not the camera's yaw (to compare)
@@ -625,6 +627,8 @@ static void read_config(void) {
         if (starts(line, "pad=1")) pad = 1;
         if (starts(line, "pad_edges=message")) pad_edges_msg = 1;
         if (starts(line, "pad_mode=direct")) pad_direct = 1;
+        if (starts(line, "hold_portal=1")) { extern int x360_hold_portal; x360_hold_portal = 1; }
+        if (starts(line, "hold_pet=1")) { extern int x360_hold_pet; x360_hold_pet = 1; }
         if (starts(line, "pad_face=0")) pad_old_face = 1;
         if (starts(line, "pad_log=1")) pad_log = 1;
         if (starts(line, "pad_walk_factor=0")) { extern int x360_walk_factor_on; x360_walk_factor_on = 0; }

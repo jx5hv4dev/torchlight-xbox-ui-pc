@@ -1702,8 +1702,9 @@ OK"):
 - **The pet's commands** (Start; `CMessagePetCommandsXenon` in `messagehousing_xenon`): the stance
   (GOG `+0x65c`: 0 passive, 1 aggressive, 2 defensive) turned right 0 -> 1 -> 2 -> 0 and left
   back by the stick or d-pad (`sub_8237B080`), then GOG `0x4949d0` (PC's own stance buttons,
-  `0x54ddfb`); Y: PC's departure test (the level's `+0x15c` `+0x89`, else "Your pet cannot depart
-  from here!") and `CCharacter::sendToTown` *(OT)* (GOG `0x49a390`). The HUD shows only the
+  `0x54ddfb`); Y: the 360's departure test (`sub_8237BC18`: the pet's state `+0x278`, GOG `+0x284`,
+  not 0x29 or 0x2a, on its way or in town; the level's data, `+0x15c`, no town, `+0x8a`, and its leave,
+  `+0x89`; before 2026-12-26 only the last, so Y started a trip over; not run) and `CCharacter::sendToTown` *(OT)* (GOG `0x49a390`). The HUD shows only the
   current stance's button (the others are `pethud_base`'s grey ones).
 
 **The target's bar size** (`sub_821A83C8`, `0x821A95E4`): `TargetHealthBar` at (1, 1) in `i_780`,
@@ -4568,11 +4569,14 @@ item can be used now (`usable_now`: for each of the item's skills the user's vir
 (+0x230, 0x490971-0x490993) before saying no. **[port]** The emitter is left empty during the
 question (the branch tests it and skips the voice), the answer unchanged. **[run, the owner,
 2026-11-06]** No voice on the misc tab's selection (none in the log).
-- **Open (the review, read in PC's code):** the same case of that virtual, with the level's
+- **The portals counted (read in PC's code; fixed 2026-12-26):** the same case of that virtual, with the level's
   `+0x15c` -> `+0x88` flag set, calls 0x486450(13, 1) and says yes: for the player, a count of its
-  statistic 13 (0x4d90f0, case 13 at 0x4d9137, with an achievement checked at 100000), so each
-  selection of such an item would count once. Not identified: the flag and the statistic; the
-  360's own question (`sub_822B9DA8`) not compared.
+  statistic 13 (0x4d90f0, which only adds one: no
+  achievement hangs on it), so each
+  selection of such an item would count once. The statistic is the journal's count of portals used
+  (its label's table, Steam `0x584dfc`, entry 13). `usable_now` puts it back after the question. Not
+  run; the flag is taken for the level's leave for portals; the 360's own question (`sub_822B9DA8`)
+  not compared.
 
 ## 52. The hero's spell-replacing menu (issue #114, 2026-11-05)
 
@@ -4803,3 +4807,20 @@ second value `+0x100` and duration `+0x1c`, read in Steam's code (`0x479c88`), n
   `sub_8227A2B8`'s bonuses of the drinker; a potion with either could be ranked otherwise.
 - **[run, Steam 17685, 2026-12-26]** The choice, in a first version that wrote the slots: LB moved to another
   size as the health fell and as a size ran out. This version, RB's change and GOG: not run.
+## 58. The d-pad held: a town portal (an extra, off by default, 2026-12-26)
+
+Not the 360's: there a scroll is used from the bag. `hold_portal=1` in `x360_ui.ini`; without it
+nothing changes.
+- **[read, 360]** In play the client's frame update (`sub_821EBA48`) gives the d-pad's up and down to the
+  skill sets (`sub_8221ACD8`, section 49). No use of left or right was found in it.
+- **[port]** (`x360_hold_pad` in `proxy/x360_menu.c`, called by `proxy/pad.c` only while the world has the
+  pad.) Right held for 500 ms uses the bag's first town portal scroll, as A does there: `usable_now`,
+  then PC's own use (GOG `0x5501b0`). Let go before, nothing is used. No scroll, or a level that refuses
+  it: the error sound. While held, the 360's slot image (`spells_window`) shows the scroll filling
+  up and how many are left.
+- **[run, Steam 17685, 2026-12-26]** Used once with the pad: the portal opened. In town and on GOG: not
+  tried.
+- **The pet to town** (`hold_pet=1`, another extra, off by default): left held the same way sends the pet, as
+  the pet's commands' Y (`sub_8237B080`): the 360's test (`sub_8237BC18`), then `sendToTown` (GOG
+  `0x49a390`). The slot shows the pet's paw. A pet already away, a town, or a level that keeps it: the
+  error sound. **[run, Steam 17685, 2026-12-26]** The pet left; the refusals and GOG: not tried.
