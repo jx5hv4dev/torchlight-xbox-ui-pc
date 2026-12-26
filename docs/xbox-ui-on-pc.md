@@ -4905,3 +4905,5 @@ portal opened, by the pad or the mouse; asking alone counts none. Steam's build 
 game's own; counts already in a save stay. **[run, GOG 17870, 2026-12-26, before]** 3 for each portal, 1 for each
 selection of a scroll in the bag. With the change: 1 for
 each portal. Steam's: not run. The 360's own count: not read.
+  size as the health fell and as a size ran out. This version, GOG 17870: LB and RB each chose a
+  potion of the bag.
