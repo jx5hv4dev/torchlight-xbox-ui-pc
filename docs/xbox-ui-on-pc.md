@@ -4872,7 +4872,7 @@ XamInputSetState, so it never moves the pad's motors. A checkbox in PC's setting
 `x360_settings.ini` (`rumble=1` or `0`); `rumble=1` in `x360_ui.ini` is the start's.
 The same in GOG's build (Epic's too): the shake's update (Steam `0x5e1ca0`, GOG `0x5e7d10`), the camera control's
 with its lists (`0x5e07b0`, `0x5e67e0`) and the one that reads the name (`0x5e2190`, `0x5e8230`) are the same
-instructions but for their addresses. Not run there.
+instructions but for their addresses. **[run, GOG 17870, 2026-12-26]** Kills, barrels, blasts and shocks read.
 - **[read, PC]** The game names a camera shake for each blow, blast, quake and heavy step
   (`media/graphs/camerashakes`), and each goes into its camera control's lists (`CCameraControl`, the client's
   `+0x10`: `+0x3c` and `+0x4c`, pointers to a pointer to the `CCameraShake`). Its fields: seconds `+0x58`, gone
