@@ -4779,3 +4779,17 @@ when the converted folder is in the game's folder, and the proxy takes a relativ
 DLL's folder (`out_resolve`, in `read_config`). An absolute `out=` (an older ini, `C:\`, `Z:\`,
 `\\server`, `/`) is kept as it is. The log's `mode scheme, out "..."` line shows the resolved path.
 Tests: `OutResolveTest` (the function compiled on the host) and the installer's ini test.
+
+## 58. The d-pad held: a town portal (an extra, off by default, 2026-12-26)
+
+Not the 360's: there a scroll is used from the bag. `hold_portal=1` in `x360_ui.ini`; without it
+nothing changes.
+- **[read, 360]** In play the client's frame update (`sub_821EBA48`) gives the d-pad's up and down to the
+  skill sets (`sub_8221ACD8`, section 49). No use of left or right was found in it.
+- **[port]** (`x360_hold_pad` in `proxy/x360_menu.c`, called by `proxy/pad.c` only while the world has the
+  pad.) Right held for 500 ms uses the bag's first town portal scroll, as A does there: `usable_now`,
+  then PC's own use (GOG `0x5501b0`). Let go before, nothing is used. No scroll, or a level that refuses
+  it: the error sound. While held, the 360's slot image (`spells_window`) shows the scroll filling
+  up and how many are left.
+- **[run, Steam 17685, 2026-12-26]** Used once with the pad: the portal opened. In town and on GOG: not
+  tried.
