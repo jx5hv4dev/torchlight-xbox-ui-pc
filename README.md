@@ -7,6 +7,23 @@
 [![Epic Games Store](https://img.shields.io/badge/Epic%20Games%20Store-supported-313131?logo=epicgames&logoColor=white)](#installing)
 [![Steam](https://img.shields.io/badge/Steam-supported-1b2838?logo=steam&logoColor=white)](#installing)
 
+> **This is a fork** of [YaPeL's mod](https://github.com/YaPeL/torchlight-xbox-ui-pc), with additions
+> of its own. The mod is YaPeL's work, and this fork follows its updates. Problems with an addition
+> belong in this fork's issues, not there.
+>
+> LB and RB always drink the best health and mana potion in the bag. The rest are off until their line is in
+> `x360_ui.ini`, in the game's folder:
+>
+> | Line | What it adds |
+> |------|--------------|
+> | `hold_portal=1` | Hold the d-pad's right: a town portal scroll |
+> | `hold_pet=1` | Hold the d-pad's left: the pet to town |
+> | `send_junk=1` | Click the right stick in the bag: the plain gear to the pet |
+> | `map_items=1` | Click the left stick on an item in the bag, then B, Y, LT or RT: the item on that button, refilled from the bag |
+> | `rumble=1` | Rumble; also a checkbox in the settings screen |
+>
+> Played on Steam's version only.
+
 > **Beta:** Report problems in [Issues](https://github.com/YaPeL/torchlight-xbox-ui-pc/issues),
 > with the mod's log attached: `x360_ui.log`, in the game's folder (or in `%LOCALAPPDATA%\x360ui`
 > when the game is in a folder it cannot write, such as Program Files).
