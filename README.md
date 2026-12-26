@@ -11,8 +11,9 @@
 > of its own. The mod is YaPeL's work, and this fork follows its updates. Problems with an addition
 > belong in this fork's issues, not there.
 >
-> LB and RB always drink the best health and mana potion in the bag. The rest are off until their line is in
-> `x360_ui.ini`, in the game's folder:
+> LB and RB always drink the best health and mana potion in the bag. The rest are off until
+> you tick them in the installer (rumble: in the game's settings), or add their line to `x360_ui.ini`,
+> in the game's folder:
 >
 > | Line | What it adds |
 > |------|--------------|
