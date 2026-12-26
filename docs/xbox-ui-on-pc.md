@@ -4894,3 +4894,12 @@ wanted are written as `KEY=1` after the bag's and the others' lines are removed.
 wizard's "Change the extras", changes them on an installed game: only the ini is written, its bag kept, without the
 360's package. Rumble is not among them: its switch is in the game's settings.
 `test_extras` runs both installers and the wizard's ticks.
+## 58. A portal used, counted once (2026-12-26)
+
+The journal's Portals Used rose by 3 for each portal opened. **[read, PC]** The hero's statistic 13 is counted by the
+question whether a portal's effect can be applied (GOG `0x4907e0`, the call at `0x490955`), and a use asks it three
+times: before the use (`0x4b87c0`), in it (`0x4b7470`) and as the effect is applied (`0x4abf60`). **[port]**
+(`portal_count` in `proxy/x360_menu.c`) The count is let through only when the last one asks, so once for each
+portal opened, by the pad or the mouse; asking alone counts none. Steam's build has the same code. The bug is the
+game's own; counts already in a save stay. **[run, GOG 17870, 2026-12-26, before]** 3 for each portal, 1 for each
+selection of a scroll in the bag. With the change: not run. The 360's own count: not read.

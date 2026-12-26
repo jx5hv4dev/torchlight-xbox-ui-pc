@@ -74,6 +74,7 @@
 0x004901e0 0x0048e260 verified   code    window, body, callers x6
 0x00490330 0x0048e3b0 verified   code    window, body, callers x6
 0x004907e0 0x0048e880 verified   comment vtable .?AVCCharacter@@/.?AVCMonster@@/.?AVCPlayer@@+0x118 (port_addresses)
+0x00490955 0x0048e9e7 checked    code    the call after push 1, push 0xd in 0x4907e0 (Steam 0x48e880), read in Steam's disassembly
 0x00490971 0x0048ea02 verified   comment window 48, local 0+16 in 0x490800->0x48e880 (port_addresses)
 0x00490993 0x0048ea24 verified   comment window 16, local 0+16 in 0x490800->0x48e880 (port_addresses)
 0x00491b60 0x0048fb70 verified   code    window 16, body +0x8,+0x18,+0x28, callers x5
@@ -110,6 +111,8 @@
 0x004a5b6e 0x004a3920 verified   code    local loose in 0x4a5880->0x4a3640
 0x004a6930 0x004a46c0 verified   comment vtable .?AVCCharacter@@+0x150, vtable .?AVCMonster@@+0x150, body +0x58,+0x68,+0x78, callers 0x4dc691
 0x004a8062 0x004a5dd8 verified   code    window 48, local 0+24 in 0x4a6930->0x4a46c0
+0x004abf60 0x004a9d20 checked    comment vtable +0x11c of the same three classes, the same instructions
+0x004abf91 0x004a9d51 checked    code    after the call of vtable +0x118 in 0x4abf60 (Steam 0x4a9d20), read in Steam's disassembly
 0x004acd4b 0x004aaae5 checked    code    the loader loop's call of 0x4e6ce0 (Steam's 0x4e9480) before its push 0x7f test, in 0x4aa580 (0x4ac7c0's twin), read in Steam's disassembly
 0x004af3ae 0x004ad11e verified   comment window 16, local in 0x4ae910->0x4ac630
 0x004af3f7 0x004ad167 verified   comment window 16, local in 0x4ae910->0x4ac630
