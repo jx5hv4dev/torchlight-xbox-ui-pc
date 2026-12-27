@@ -4786,4 +4786,5 @@ the wall it is on, and the path to the other side leads out of the dead end. The
 for the same fault and does not cover this place. **[port]** (`walk_strays`, `walk_open_way` in `proxy/pad.c`) A path that
 starts away from the stick, or is longer than twice the way asked, is replaced by a straight walk over the grid's open
 cells: the stick's way, or the nearest to it within 75 degrees; with none the hero stands. Any other walk is as before.
-Whether the 360 turns back there too: not run. This change: not run.
+**[run, Steam 17685, 2026-12-26]** The hero walked up
+to the hole there. Whether the 360 turns back there too, and GOG: not run.
