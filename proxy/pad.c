@@ -2356,7 +2356,13 @@ static void walk_open_way(unsigned char *hero, unsigned char *level, const float
         x360_log(" at "); x360_log_num((i - 1) * 15); x360_log(" degrees\r\n");
     }
     if (best < (i < 2 ? 0.3f : 0.8f)) ((void_fn)GOG_STOP_PATHING)(hero, 0);
-    else ((set_destination_fn)GOG_SET_DESTINATION)(hero, 0, level, pos[0] + best * bx, pos[2] + best * bz);
+    else {
+        static int still;
+        ((set_destination_fn)GOG_SET_DESTINATION)(hero, 0, level, pos[0] + best * bx, pos[2] + best * bz);
+        /* PC starts a path from an open cell near the hero when its own is blocked (0x421f70), so this
+         * one may start backwards too: seen in a simulation only; the log tells if play does it. */
+        if (still < 20 && walk_strays(hero, pos, bx, bz, best)) { still++; x360_log("pad: the straight walk still turned back\r\n"); }
+    }
 }
 
 static void measure_turn(unsigned char *hero, unsigned now) {
