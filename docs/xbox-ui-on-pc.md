@@ -4776,3 +4776,14 @@ when the converted folder is in the game's folder, and the proxy takes a relativ
 DLL's folder (`out_resolve`, in `read_config`). An absolute `out=` (an older ini, `C:\`, `Z:\`,
 `\\server`, `/`) is kept as it is. The log's `mode scheme, out "..."` line shows the resolved path.
 Tests: `OutResolveTest` (the function compiled on the host) and the installer's ini test.
+
+## 58. A walk that turned back at a wall (2026-12-26)
+
+Up the dead end to the fishing hole of the Lair of the Sisters, beside a stair, the hero turned back over and over with
+the stick held toward the hole. **[read, PC]** The stick's destination, 5 units ahead (section 30), is then in a wall;
+the path's start (GOG `0x422bd0`) takes the open cell nearest to it within 16 each way (`0x421df0`), whichever side of
+the wall it is on, and the path to the other side leads out of the dead end. The 200-node cap (`path_cap_patch`) was
+for the same fault and does not cover this place. **[port]** (`walk_strays`, `walk_open_way` in `proxy/pad.c`) A path that
+starts away from the stick, or is longer than twice the way asked, is replaced by a straight walk over the grid's open
+cells: the stick's way, or the nearest to it within 75 degrees; with none the hero stands. Any other walk is as before.
+Whether the 360 turns back there too: not run. This change: not run.

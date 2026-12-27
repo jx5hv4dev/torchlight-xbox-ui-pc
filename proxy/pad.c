@@ -1593,6 +1593,14 @@ static void buttons_pressed(unsigned char *hero, unsigned pressed) {
             wide = ((find_item_fn)GOG_FIND_ITEM)(attack_level, 0, m, 180.0f, 20.0f);
             x360_log("pad: A: nothing; any item within 20: ");
             x360_log_num((long)wide);
+            if (wide) {
+                float p[3], dx, dz;
+                ((get_position_fn)GOG_GET_POSITION)(wide, 0, p, 1);
+                dx = p[0] - m[3]; dz = p[2] - m[11];
+                x360_log(" "); x360_log(class_of(wide));
+                x360_log(" ahead x100 "); x360_log_num((long)((m[2] * dx + m[10] * dz) * 100));
+                x360_log(" aside x100 "); x360_log_num((long)((m[10] * dx - m[2] * dz) * 100));
+            }
             x360_log("\r\n");
         }
     }
@@ -2295,6 +2303,70 @@ static int probe(unsigned char *client, unsigned char *hero, const float *pos) {
     return 1;
 }
 
+/* ---- A walk that turns back at a wall ----
+ * With the stick's destination 5 units ahead inside a wall, PC takes the open cell nearest to it
+ * (GOG 0x421df0, 16 cells each way), on whichever side of the wall: up a dead end beside a stair (the
+ * fishing hole of the Lair of the Sisters) the path then leads out again to reach the other side, and
+ * the hero turned back over and over. A path that starts away from the stick, or is longer than twice
+ * the way asked, is replaced by a straight walk over open cells: the stick's way, or the nearest to it
+ * within 75 degrees, which slides along the wall; with none the hero stands.
+ * The hero's grid (+0x20c): +0x20, +0x24 its cells in z and x, +0x28 a cell's size, +0x30 its rows of
+ * 16-bit cells (more than 0: blocked), +0x38, +0x3c its origin. Its path (+0x210): the points from
+ * +0x40 to +0x44, three floats each, the first the hero's. */
+static int walk_strays(unsigned char *hero, const float *pos, float dx, float dz, float ahead) {
+    unsigned char *path = *(unsigned char **)(hero + 0x210);
+    const float *at = path ? *(const float **)(path + 0x40) : 0, *end = path ? *(const float **)(path + 0x44) : 0;
+    float x = pos[0], z = pos[2], len = 0;
+    int first = 1;
+    if (!at || end < at || end - at > 3 * 4096) return 0;
+    for (; at + 3 <= end; at += 3) {
+        float ex = at[0] - x, ez = at[2] - z, d = root(ex * ex + ez * ez);
+        if (d < 0.2f) continue;
+        if (first && ex * dx + ez * dz < -0.2f * d) return 1;
+        first = 0;
+        len += d;
+        x = at[0]; z = at[2];
+    }
+    return len > 2.0f * ahead + 1.0f;
+}
+static float open_way(const unsigned char *grid, const float *pos, float dx, float dz, float most) {
+    float size = *(const float *)(grid + 0x28), d;
+    const short *const *rows = *(const short *const *const *)(grid + 0x30);
+    int x0, z0;
+    if (!rows || size < 0.01f) return 0;
+    x0 = (int)((pos[0] - *(const float *)(grid + 0x38)) / size);
+    z0 = (int)((pos[2] - *(const float *)(grid + 0x3c)) / size);
+    for (d = size * 0.5f; d < most; d += size * 0.5f) {
+        float x = (pos[0] + d * dx - *(const float *)(grid + 0x38)) / size, z = (pos[2] + d * dz - *(const float *)(grid + 0x3c)) / size;
+        if (x < 0 || z < 0 || (unsigned)x >= *(const unsigned *)(grid + 0x24) || (unsigned)z >= *(const unsigned *)(grid + 0x20)) break;
+        if (((int)x != x0 || (int)z != z0) && rows[(int)x][(int)z] > 0) break;
+    }
+    return d < most ? d - size * 0.5f : most;
+}
+static void walk_open_way(unsigned char *hero, unsigned char *level, const float *pos, float ahead) {
+    static const float turn[6][2] = {{1, 0}, {0.9659f, 0.2588f}, {0.8660f, 0.5f}, {0.7071f, 0.7071f}, {0.5f, 0.8660f}, {0.2588f, 0.9659f}};
+    static int logged;
+    const unsigned char *grid = *(const unsigned char **)(hero + 0x20c);
+    float best = 0, bx = 0, bz = 0;
+    int i, side;
+    /* Straight on, down to 0.3, to come right up to what is there; aside only with room to walk. */
+    for (i = 0; grid && i < 6 && best < (i < 2 ? 0.3f : 0.8f); i++) {
+        best = 0;
+        for (side = -1; side <= 1; side += 2) {
+            float dx = turn[i][0] * world_x - side * turn[i][1] * world_z, dz = turn[i][0] * world_z + side * turn[i][1] * world_x;
+            float d = open_way(grid, pos, dx, dz, ahead);
+            if (d > best) { best = d; bx = dx; bz = dz; }
+        }
+    }
+    if (logged < 40) {   /* for a report */
+        logged++;
+        x360_log("pad: the walk turned back at a wall: open x100 "); x360_log_num((long)(best * 100));
+        x360_log(" at "); x360_log_num((i - 1) * 15); x360_log(" degrees\r\n");
+    }
+    if (best < (i < 2 ? 0.3f : 0.8f)) ((void_fn)GOG_STOP_PATHING)(hero, 0);
+    else ((set_destination_fn)GOG_SET_DESTINATION)(hero, 0, level, pos[0] + best * bx, pos[2] + best * bz);
+}
+
 static void measure_turn(unsigned char *hero, unsigned now) {
     float m[16], dot;
     if (!turn_t0) return;
@@ -2589,6 +2661,8 @@ static void order(void) {
                     QueryPerformanceCounter(&t0);
                     ((set_destination_fn)GOG_SET_DESTINATION)(hero, 0, level, pos[0] + ahead * world_x,
                                                               pos[2] + ahead * world_z);
+                    if (!hero[GOG_HOLD_POSITION] && walk_strays(hero, pos, world_x, world_z, ahead))
+                        walk_open_way(hero, level, pos, ahead);
                     QueryPerformanceCounter(&t1);
                     sum += t1 - t0;
                     if (t1 - t0 > worst) worst = t1 - t0;
