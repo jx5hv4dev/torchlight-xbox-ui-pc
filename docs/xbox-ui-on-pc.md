@@ -4922,6 +4922,7 @@ to the hole there. Whether the 360 turns back there too, and GOG: not run.
 
 At the hole of the Lair of the Sisters, behind a ledge, A found nothing from as near as the hero could walk. **[read, PC]**
 A click on a hole starts the fishing when a standing hero is within 3.45 and both radii of it (GOG `0x48f210`, its kind
-0x7a; `+0x15c` the radius); the pad's search for an item stopped at 3 (section 9). **[port]** (`item_reach` in
-`proxy/pad.c`) A hole is searched as far as PC lets it be used, 0.05 short; everything else keeps 3. The 360's distance
-for a hole: not read. Not run.
+0x7a; `+0x15c` the radius); the pad's search for an item stopped at 3 (section 9). **[port]** (`far_hole` in
+`proxy/pad.c`) With nothing else for A, a hole ahead and in sight is taken as far as PC lets it be used, 0.05 short;
+everything else keeps 3. The 360's distance for a hole: not read. **[run, Steam 17685, 2026-12-26]** The hole there
+fished from its ledge, in a first version that took a hole before a person or a door; this one: not run.

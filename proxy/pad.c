@@ -1273,12 +1273,37 @@ static int derives_from(void *object, const char *name) {
  * the virtual +0x20, not +0x19d, +0x161; first pass: within 60 degrees and 3 units, or within
  * 0.5; gold (kind 0x7a) counts 0.8 nearer; out of sight counts 10 farther; the nearest. Second
  * pass, if none: any such item within 2.0. */
-/* A fishing hole (PC's kind 0x7a) is used from as far as PC lets a standing hero (GOG 0x48f210): 3.45
- * and both radii (+0x15c), where the pad's 3 fell short of a hole behind a ledge. */
+/* A fishing hole (PC's kind 0x7a) past ITEM_RANGE, as far as PC lets a standing hero use it (GOG
+ * 0x48f210): 3.45 and both radii (+0x15c). The pad's 3 fell short of a hole behind a ledge. In the
+ * items' cone and in sight only; asked when A has nothing else. With TOLD, how far it is goes to the log. */
 #define GOG_KIND_FISHING_HOLE 0x7a
-static float item_reach(const unsigned char *hero, unsigned char *it) {
-    if (!((bool_int_fn)GOG_ISA)(it, 0, GOG_KIND_FISHING_HOLE)) return ITEM_RANGE;
-    return 3.4f + *(const float *)(hero + 0x15c) + *(const float *)(it + 0x15c);
+static void *far_hole(const unsigned char *hero, unsigned char *level, const float *m, int told) {
+    void **node = *(void ***)*(void **)(level + GOG_LEVEL_ITEMS);
+    int n = 0;
+    for (; node && n < 100000; node = (void **)node[1], n++) {
+        unsigned char *it = (unsigned char *)node[0];
+        float p[3], from[3], to[3], dx, dz, lx, lz, d;
+        int near_, seen;
+        if (!it || !it[0x19c] || it[0x19d] || !it[0x161]) continue;
+        ((get_position_fn)GOG_GET_POSITION)(it, 0, p, 1);
+        dx = p[0] - m[3];
+        dz = p[2] - m[11];
+        d = root(dx * dx + dz * dz);
+        lz = m[2] * dx + m[10] * dz;
+        lx = m[10] * dx - m[2] * dz;
+        if (d > 8.0f || lz <= 0 || (lx < 0 ? -lx : lx) > lz * 1.7320508f) continue;
+        if (!((bool_int_fn)GOG_ISA)(it, 0, GOG_KIND_FISHING_HOLE)) continue;
+        near_ = d <= 3.4f + *(const float *)(hero + 0x15c) + *(const float *)(it + 0x15c);
+        from[0] = m[3]; from[1] = m[7] + 5.0f; from[2] = m[11];
+        to[0] = p[0]; to[1] = p[1] + 5.0f; to[2] = p[2];
+        seen = ((sight_fn)GOG_SIGHT_UNOBSTRUCTED)(level, 0, from, to, 0) & 0xff;
+        if (told) {
+            x360_log("pad: a fishing hole at x100 "); x360_log_num((long)(d * 100));
+            x360_log(near_ ? ", in reach" : ", too far"); x360_log(seen ? "\r\n" : ", not in sight\r\n");
+        }
+        if (near_ && seen) return it;
+    }
+    return 0;
 }
 static void *item_in_view(unsigned char *hero, unsigned char *level, const float *m, float *out_d) {
     int pass;
@@ -1308,7 +1333,7 @@ static void *item_in_view(unsigned char *hero, unsigned char *level, const float
             lx = m[10] * dx - m[2] * dz;
             if (pass == 0) {
                 int in_cone = lz > 0 && (lx < 0 ? -lx : lx) <= lz * tan60;
-                ok = (in_cone && d <= item_reach(hero, it)) || d <= 0.5f;
+                ok = (in_cone && d <= ITEM_RANGE) || d <= 0.5f;
                 if (derives_from(it, ".?AVCItemGold@@")) {
                     d -= 0.8f;
                     if (in_cone && d <= ITEM_RANGE) ok = 1;
@@ -1441,6 +1466,7 @@ static void choose_targets(unsigned char *hero, unsigned char *level) {
         QueryPerformanceCounter(&t1);
         it = item_in_view(hero, level, m, 0);
         if (!it && trigger) it = trigger;   /* A works it as PC's click on it does (an item's order) */
+        if (!it && !candidate_friendly) it = far_hole(hero, level, m, 0);
         QueryPerformanceCounter(&t2);
         t_units += t1 - t0; t_items += t2 - t1;
         if (t1 - t0 > w_units) w_units = t1 - t0;
@@ -1678,6 +1704,7 @@ static void buttons_pressed(unsigned char *hero, unsigned pressed) {
             x360_log("pad: A: nothing; any item within 20: ");
             x360_log_num((long)wide);
             x360_log("\r\n");
+            far_hole(hero, attack_level, m, 1);
         }
     }
     for (i = 0; i < sizeof keys / sizeof keys[0]; i++)
