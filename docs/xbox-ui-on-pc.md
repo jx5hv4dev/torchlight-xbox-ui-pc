@@ -4907,3 +4907,13 @@ selection of a scroll in the bag. With the change: 1 for
 each portal. Steam's: not run. The 360's own count: not read.
   size as the health fell and as a size ran out. This version, GOG 17870: LB and RB each chose a
   potion of the bag.
+## 58. A walk that turned back at a wall (2026-12-26)
+
+Up the dead end to the fishing hole of the Lair of the Sisters, beside a stair, the hero turned back over and over with
+the stick held toward the hole. **[read, PC]** The stick's destination, 5 units ahead (section 30), is then in a wall;
+the path's start (GOG `0x422bd0`) takes the open cell nearest to it within 16 each way (`0x421df0`), whichever side of
+the wall it is on, and the path to the other side leads out of the dead end. The 200-node cap (`path_cap_patch`) was
+for the same fault and does not cover this place. **[port]** (`walk_strays`, `walk_open_way` in `proxy/pad.c`) A path that
+starts away from the stick, or is longer than twice the way asked, is replaced by a straight walk over the grid's open
+cells: the stick's way, or the nearest to it within 75 degrees; with none the hero stands. Any other walk is as before.
+Whether the 360 turns back there too: not run. This change: not run.
