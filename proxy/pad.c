@@ -1196,6 +1196,13 @@ static int derives_from(void *object, const char *name) {
  * the virtual +0x20, not +0x19d, +0x161; first pass: within 60 degrees and 3 units, or within
  * 0.5; gold (kind 0x7a) counts 0.8 nearer; out of sight counts 10 farther; the nearest. Second
  * pass, if none: any such item within 2.0. */
+/* A fishing hole (PC's kind 0x7a) is used from as far as PC lets a standing hero (GOG 0x48f210): 3.45
+ * and both radii (+0x15c), where the pad's 3 fell short of a hole behind a ledge. */
+#define GOG_KIND_FISHING_HOLE 0x7a
+static float item_reach(const unsigned char *hero, unsigned char *it) {
+    if (!((bool_int_fn)GOG_ISA)(it, 0, GOG_KIND_FISHING_HOLE)) return ITEM_RANGE;
+    return 3.4f + *(const float *)(hero + 0x15c) + *(const float *)(it + 0x15c);
+}
 static void *item_in_view(unsigned char *hero, unsigned char *level, const float *m, float *out_d) {
     int pass;
     float tan60 = 1.7320508f;
@@ -1224,7 +1231,7 @@ static void *item_in_view(unsigned char *hero, unsigned char *level, const float
             lx = m[10] * dx - m[2] * dz;
             if (pass == 0) {
                 int in_cone = lz > 0 && (lx < 0 ? -lx : lx) <= lz * tan60;
-                ok = (in_cone && d <= ITEM_RANGE) || d <= 0.5f;
+                ok = (in_cone && d <= item_reach(hero, it)) || d <= 0.5f;
                 if (derives_from(it, ".?AVCItemGold@@")) {
                     d -= 0.8f;
                     if (in_cone && d <= ITEM_RANGE) ok = 1;

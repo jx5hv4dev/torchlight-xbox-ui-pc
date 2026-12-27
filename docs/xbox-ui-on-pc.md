@@ -4776,3 +4776,11 @@ when the converted folder is in the game's folder, and the proxy takes a relativ
 DLL's folder (`out_resolve`, in `read_config`). An absolute `out=` (an older ini, `C:\`, `Z:\`,
 `\\server`, `/`) is kept as it is. The log's `mode scheme, out "..."` line shows the resolved path.
 Tests: `OutResolveTest` (the function compiled on the host) and the installer's ini test.
+
+## 58. A at a fishing hole (2026-12-26)
+
+At the hole of the Lair of the Sisters, behind a ledge, A found nothing from as near as the hero could walk. **[read, PC]**
+A click on a hole starts the fishing when a standing hero is within 3.45 and both radii of it (GOG `0x48f210`, its kind
+0x7a; `+0x15c` the radius); the pad's search for an item stopped at 3 (section 9). **[port]** (`item_reach` in
+`proxy/pad.c`) A hole is searched as far as PC lets it be used, 0.05 short; everything else keeps 3. The 360's distance
+for a hole: not read. Not run.
